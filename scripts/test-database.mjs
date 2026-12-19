@@ -1695,6 +1695,29 @@ try {
       await db.exec('reset role');
     }
     console.log('PASS: server-only tables match the documented list and stay hidden (HP-041)');
+    // HP-042: every foreign key has a covering index except the accepted
+    // admin/billing ones listed in 20261219000200_foreign_key_indexes.sql.
+    const ACCEPTED_UNINDEXED = [
+      'admin_support_notes.admin_user_id', 'billing_history.subscription_id',
+      'entitlement_overrides.created_by', 'feature_flags.updated_by',
+      'payment_requests.transaction_id', 'subscription_events.subscription_id',
+      'subscriptions.plan_id', 'usage_adjustments.created_by',
+    ];
+    const unindexed = (
+      await db.query(
+        `select c.conrelid::regclass::text || '.' || a.attname as fk
+         from pg_constraint c
+         join pg_namespace n on n.oid = c.connamespace and n.nspname = 'public'
+         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+         where c.contype = 'f' and array_length(c.conkey, 1) = 1
+           and not exists (
+             select 1 from pg_index i
+             where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1])
+         order by 1`,
+      )
+    ).rows.map((r) => r.fk.replace(/^public\./, ''));
+    assert.deepEqual(unindexed, ACCEPTED_UNINDEXED, 'a foreign key lacks a covering index (HP-042)');
+    console.log('PASS: foreign keys are indexed except the accepted admin/billing list (HP-042)');
   }
 } finally {
   await db.close();
