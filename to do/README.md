@@ -2,6 +2,15 @@
 
 Audit date: **1 October 2026**. Baseline: `d3b03ad1937dbbcf82aa30e6a75daa6971d43273`, including the pre-existing, uncommitted change to `services/rate-limit.service.ts`.
 
+## Resume checkpoint — 20 December 2026
+
+- **Where the work is.** Branch `feat/dec-2026-roadmap`, merged to `main` through a PR. The December status table in [02-prioritized-backlog.md](02-prioritized-backlog.md) is the source of truth for HP-001 to HP-060. Evidence is in [08-validation-and-evidence.md](08-validation-and-evidence.md), decisions D-001 to D-013 in [DECISION-LOG.md](DECISION-LOG.md), and owner steps in [OWNER-ACTIONS.md](OWNER-ACTIONS.md).
+- **Local gates (all green).** `npm run typecheck`, `lint`, `npm test` (103 files, 1,196 tests), `npm run test:db`, `npm run build` and `npm run test:e2e` (21 public checks). `npm audit` finds 0 vulnerabilities, dev tools included.
+- **Databases.** Staging has applied all 63 migrations, with no new advisor findings. Production has 45. The 18 pending files reach production only through the release workflow (OA-010). Never run `npm run db:migrate` with the local `.env`, which targets production.
+- **What blocks the rest.** Staging app deploy and hosted tests: OA-002. Dashboard settings (CAPTCHA, origin lock, leaked-password protection): OA-001 and OA-004. Restore drill: OA-003. Turning on providers: OA-005. Legal facts for the privacy page: OA-007. Beta recruiting: OA-008. Production promotion: OA-009 and OA-010.
+- **Next agent step once OA-002 lands.** Run `npm run test:integration` and `npm run test:e2e:staging`, then move the matching "under validation" rows to verified with their evidence.
+- **Feature flags added in December.** `budgets_enabled` and `savings_goals_enabled`, both seeded on; switch them off in `/admin/flags`. Privacy mode is a per-user toggle, not a flag. Reconciliation has no flag: it only records statements and adds adjustments the user asks for.
+
 **Re-audited 3 November 2026:** see [09-audit-2026-11-03.md](09-audit-2026-11-03.md) for current statuses. The phase table below records the 1 October state.
 
 **Launch readiness remains unverified.** Local checks are useful evidence, but do not establish that the deployed application, email, backups, storage or monitoring work. This folder contains analysis and future implementation tasks; it does not record those tasks as implemented.

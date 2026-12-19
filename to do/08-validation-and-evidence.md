@@ -303,3 +303,12 @@ Branch `feat/dec-2026-roadmap`, head `f31835e`. Local gates on each commit: type
 - The privacy page omitted processors and the storage region.
 
 **Not run.** Hosted HTTP-path tests, saving from the UI, and the 10-second entry benchmark with real people. These need OA-002 and OA-008.
+
+### Dependency and action-test pass (20 Dec)
+
+| Check | Result |
+| --- | --- |
+| `npm audit` (full, dev included) before | 10: 2 critical (vite 8.3.0–8.3.6 dev-server RCE; cross-spawn 7.0.0–7.1.0 Windows injection) and 8 moderate (minimatch, semver, typescript-eslint) |
+| `npm audit fix` (no `--force`) | Lockfile only: vite 8.4.4, cross-spawn 7.1.2, typescript-eslint 8.76.0. Both full and `--omit=dev` audits: 0 vulnerabilities |
+| Gates after | typecheck and lint clean; `npm test` 103 files / 1,196 tests; `npm run test:db` exit 0; build OK |
+| HP-037 | New `app/actions/budgets.test.ts` (8 cases) and `goals.test.ts` (16 cases). They cover the form allow-list, flag-off, frozen ledger, field errors, the signed-in user id passed through, service refusals shown as written, and unexpected errors hidden and logged by message only |

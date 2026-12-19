@@ -12,7 +12,7 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 
 | ID | Pri | Status | Note / remaining (Dec 19) |
 | --- | --- | --- | --- |
-| HP-001 | P1 | in progress | Nov fix verified. **New:** 7 moderate Next 16.4.4 advisories and 1 semver advisory (Dec 19 `npm audit --omit=dev`). See the Dec evidence. |
+| HP-001 | P1 | verified | Next 16.5.3 (`177934b`) cleared the December advisories. On 20 Dec, `npm audit --omit=dev` found 0 vulnerabilities. |
 | HP-002 | P1 | under validation | Local tests pass. Hosted signed-URL check needs OA-002. |
 | HP-003 | P1 | under validation | Code fixed (HP-028). A hosted concurrent draft-confirm probe is still to write: it needs OCR/extraction fixtures. |
 | HP-004 | P1 | verified | Local; DB boundary test |
@@ -27,7 +27,7 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-013 | P1 | verified | Local |
 | HP-014 | P2 | verified | Re-run for December counts (HP-044) |
 | HP-015 | P2 | blocked external | Code supports all three trust modes (D-004). Origin lock is OA-004. |
-| HP-016 | P1 | blocked external | Staging DB current (57/57). The staging deploy has never succeeded (OA-002). |
+| HP-016 | P1 | blocked external | Staging DB current (63/63). The staging deploy has never succeeded (OA-002). |
 | HP-017 | P1 | blocked external | OA-002, OA-004 |
 | HP-018 | P1 | blocked external | OA-003 |
 | HP-019 | P1 | blocked external | OA-003 |
@@ -38,15 +38,15 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-027 | P0 | under validation | Dec: strict-schema regression fixed (`cf72676`). Dashboard check is OA-004. |
 | HP-028–030 | P0 | verified | Local; HP-030 trigger present on staging |
 | HP-031–035 | P1 | under validation | Merged Dec 19; migrations on staging; hosted behaviour pending OA-002 |
-| HP-036 | P2 | in progress | Dev advisories accepted in Nov; Dec audit re-run |
-| HP-037 | P2 | in progress | Action tests extended in Dec |
+| HP-036 | P2 | verified | 20 Dec: the full `npm audit` reported 2 new critical advisories (vite dev-server RCE, cross-spawn) and 8 moderate (minimatch, semver, typescript-eslint). `npm audit fix` without `--force` brought it to 0 (lockfile only: vite 8.4.4, cross-spawn 7.1.2, typescript-eslint 8.76.0). All gates pass. |
+| HP-037 | P2 | in progress | Dec: action tests now cover budgets and goals (24 cases), on top of reconciliation, finance, documents, obligations and extraction. Still without tests: `account`, `admin`, `ai`, `auth`, `notifications`, `push`, `recurring`. Not a release gate. |
 | HP-038 | P2 | verified | Local |
 | HP-039 | P1 | verified | Migration, DB test and staging advisor clear (`4bd7425`) |
 | HP-040 | P1 | blocked external | Turnstile paths verified in code and tests. Leaked-password protection is OA-001. |
 | HP-041 | P1 | verified | Documented and pinned; matches the staging advisor (`ebb25f4`) |
 | HP-042 | P2 | verified | 22 indexes; staging 30 → 8 accepted (`6f1f11a`). Query plans pending data (HP-012). |
-| HP-043 | P1 | in progress | Deployment baseline: staging deploy broken (OA-002); production 45/57 migrations (OA-010) |
-| HP-044 | P2 | in progress | Docs, migrations and counts reconciliation |
+| HP-043 | P1 | blocked external | Baseline recorded (Dec evidence). Staging DB has 63/63 migrations. Staging app deploy needs the OA-002 hook. Production has 45/63; the 18 pending go through the release workflow (OA-010). |
+| HP-044 | P2 | verified | Counts (63 migrations, 1,172 unit tests) and upload limits (25 MiB images, 20 MiB PDFs) corrected in README, LAUNCH-IMPLEMENTATION and PLATFORM-HELLODEPLOY (`8fc57df`); phase notes kept as history |
 | HP-045 | P1 | verified | Matrix group in the DB suite. Refund-link guard (`f2de2dd`). Hosted refund race on staging: 3/6 accepted, 90.00 of 100.00. Installments, recurring, export and deletion rows are covered by existing DB groups. |
 | HP-046 | P1 | under validation | Table, RPCs, page `/accounts/[id]/reconcile`, export and audit. DB suite plus 11 action tests; hosted RPC smoke test on staging (rolled back). The browser journey needs OA-002. |
 | HP-047 | P2 | implemented, under validation | Quick entry: amount focused with the decimal keypad; last-used account per entry type; up to 5 recent-category chips; Duplicate on each expense, income or transfer (`?from=`, dated today); Undo on the saved banner through the audited void. `lib/finance/quick-entry.test.ts`. Live check on staging (390px): defaults GCash for expense, BPI for income, BPI to GCash for transfer; duplicate prefills 245.00 Jollibee GCash Food. A ready expense takes 2 interactions plus Save (scripted fill 125 ms). The under-10-second goal needs real usability sessions (OA-008), so it is not claimed |
