@@ -1,4 +1,5 @@
 import { VoidTransactionForm } from '@/components/finance/void-transaction-form';
+import { UndoCreated } from '@/components/finance/undo-created';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Amount } from '@/components/finance/amount';
@@ -46,6 +47,8 @@ export default async function TransactionsPage({
   const filter = parsed.success ? parsed.data : transactionFilterSchema.parse({});
   const createdType = raw.created === '1' ? raw.type : undefined;
   const createdLabel = createdType ? TYPE_LABELS[createdType] : undefined;
+  const createdId =
+    createdLabel && /^[0-9a-f-]{36}$/i.test(raw.id ?? '') ? raw.id : undefined;
   const hasFilters = Boolean(
     filter.from ||
     filter.to ||
@@ -90,7 +93,9 @@ export default async function TransactionsPage({
             },
             { href: '/documents', label: 'Upload receipt' },
           ]}
-        />
+        >
+          {createdId ? <UndoCreated id={createdId} /> : null}
+        </SuccessNextSteps>
       ) : null}
 
       {/*
@@ -216,6 +221,14 @@ export default async function TransactionsPage({
                         }))}
                       />
                     </div>
+                  ) : null}
+                  {!voided && ['expense', 'income', 'transfer'].includes(tx.type) ? (
+                    <Link
+                      href={`/transactions/new?from=${tx.id}`}
+                      className="hp-small mt-2 inline-flex min-h-11 items-center font-medium text-primary-text"
+                    >
+                      Duplicate
+                    </Link>
                   ) : null}
                   {!voided && <VoidTransactionForm id={tx.id} />}
                 </Card>

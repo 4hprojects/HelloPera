@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/field';
 import { ACCOUNT_REQUIREMENTS } from '@/lib/finance/balance';
 import type { AccountNature, TransactionType } from '@/lib/finance/types';
+import type { QuickDefaults } from '@/lib/finance/quick-entry';
+import type { DuplicatePrefill } from '@/services/quick-entry.service';
 
 const initial: ActionState = {};
 
@@ -35,22 +37,48 @@ export function NewTransactionForm({
   defaultDate,
   initialType,
   requestId,
+  defaults,
+  prefill = null,
 }: {
   accounts: AccountOption[];
   categories: CategoryOption[];
   defaultDate: string;
   initialType: string;
   requestId: string;
+  /** HP-047: last-used accounts and recent categories. */
+  defaults?: QuickDefaults;
+  /** HP-047: duplicating a past entry. */
+  prefill?: DuplicatePrefill | null;
 }) {
   const [state, action, pending] = useActionState(createTransactionAction, initial);
-  const [type, setType] = useState<TransactionType>(
-    (PICKABLE.find((p) => p.value === initialType)?.value ??
+  const [type, setTypeState] = useState<TransactionType>(
+    (PICKABLE.find((p) => p.value === (prefill?.type ?? initialType))?.value ??
       'expense') as TransactionType,
   );
 
   const needs = ACCOUNT_REQUIREMENTS[type];
-  const [sourceId, setSourceId] = useState(accounts[0]?.id ?? '');
-  const [destinationId, setDestinationId] = useState('');
+  const known = (id: string | null | undefined) =>
+    id && accounts.some((a) => a.id === id) ? id : undefined;
+  const [sourceId, setSourceId] = useState(
+    known(prefill?.sourceAccountId) ??
+      known(defaults?.source[type]) ??
+      accounts[0]?.id ??
+      '',
+  );
+  const [destinationId, setDestinationId] = useState(
+    known(prefill?.destinationAccountId) ?? known(defaults?.destination[type]) ?? '',
+  );
+  // Once the person picks an account, switching type no longer moves it.
+  const [accountTouched, setAccountTouched] = useState(Boolean(prefill));
+  const [categoryId, setCategoryId] = useState(prefill?.categoryId ?? '');
+
+  function setType(next: TransactionType) {
+    setTypeState(next);
+    if (!accountTouched) {
+      setSourceId(known(defaults?.source[next]) ?? sourceId);
+      setDestinationId(known(defaults?.destination[next]) ?? '');
+    }
+  }
 
   const source = accounts.find((a) => a.id === sourceId);
   // A transfer can only land in another account of the same currency.
@@ -63,6 +91,7 @@ export function NewTransactionForm({
   const currency = needs.source ? source?.currency : destination?.currency;
 
   function changeSource(id: string) {
+    setAccountTouched(true);
     setSourceId(id);
     // Drop a destination that no longer fits the new source's currency.
     const next = accounts.find((a) => a.id === id);
@@ -79,6 +108,11 @@ export function NewTransactionForm({
         ? c.type !== 'income'
         : true,
   );
+
+  const recentIds = defaults?.categories[type === 'income' ? 'income' : 'expense'] ?? [];
+  const recent = recentIds
+    .map((id) => relevantCategories.find((c) => c.id === id))
+    .filter((c): c is CategoryOption => Boolean(c));
 
   const sourceLabel =
     type === 'transfer'
@@ -125,6 +159,8 @@ export function NewTransactionForm({
         label="Amount"
         inputMode="decimal"
         placeholder="0.00"
+        autoFocus
+        defaultValue={prefill?.amount}
         required
         error={state.fieldErrors?.amount}
       />
@@ -153,7 +189,10 @@ export function NewTransactionForm({
           label={type === 'transfer' ? 'To account' : 'Received into'}
           required
           value={destination?.id ?? ''}
-          onChange={(e) => setDestinationId(e.target.value)}
+          onChange={(e) => {
+            setAccountTouched(true);
+            setDestinationId(e.target.value);
+          }}
           error={state.fieldErrors?.destinationAccountId}
           wrapClassName="mb-4"
         >
@@ -195,8 +234,9 @@ export function NewTransactionForm({
         <SelectField
           id="categoryId"
           label="Category"
-          defaultValue=""
-          wrapClassName="mb-4"
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          wrapClassName={recent.length ? 'mb-2' : 'mb-4'}
         >
           <option value="">No category</option>
           {relevantCategories.map((c) => (
@@ -205,6 +245,31 @@ export function NewTransactionForm({
             </option>
           ))}
         </SelectField>
+      ) : null}
+
+      {type !== 'transfer' && type !== 'adjustment' && recent.length ? (
+        <div
+          className="mb-4 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Recent categories"
+        >
+          {recent.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={categoryId === c.id}
+              onClick={() => setCategoryId(categoryId === c.id ? '' : c.id)}
+              className={
+                'min-h-9 rounded-full border px-3 text-sm ' +
+                (categoryId === c.id
+                  ? 'border-primary bg-tint-primary text-primary-text'
+                  : 'border-border text-text')
+              }
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       <FormField
@@ -219,12 +284,14 @@ export function NewTransactionForm({
       {type === 'expense' ? (
         <FormField
           id="merchantName"
+          defaultValue={prefill?.merchantName}
           label="Merchant (optional)"
           error={state.fieldErrors?.merchantName}
         />
       ) : (
         <FormField
           id="description"
+          defaultValue={prefill?.description}
           label="Description (optional)"
           error={state.fieldErrors?.description}
         />

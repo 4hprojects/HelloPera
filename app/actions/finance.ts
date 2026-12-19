@@ -197,8 +197,9 @@ export async function createTransactionAction(
   const parsed = createTransactionSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fieldErrorsFrom(parsed.error) };
 
+  let createdId: string;
   try {
-    await createTransaction(user.id, parsed.data);
+    createdId = await createTransaction(user.id, parsed.data);
   } catch (error) {
     if (error instanceof TransactionError) return { error: error.message };
     log.error('transaction create failed', {
@@ -211,7 +212,8 @@ export async function createTransactionAction(
   revalidatePath('/accounts');
   revalidatePath('/dashboard');
   revalidatePath('/analytics');
-  redirect(`/transactions?created=1&type=${parsed.data.type}`);
+  // HP-047: the id lets the confirmation offer an immediate undo (a void).
+  redirect(`/transactions?created=1&type=${parsed.data.type}&id=${createdId}`);
 }
 
 export async function voidTransactionAction(
