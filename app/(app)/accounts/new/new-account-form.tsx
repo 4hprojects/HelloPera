@@ -10,6 +10,11 @@ import { SelectField } from '@/components/ui/field';
 import { BankFields, type BankValues } from '@/components/finance/bank-fields';
 import { suggestAccountName } from '@/lib/finance/banks';
 import { ACCOUNT_TYPES, DEFAULT_NATURE, type AccountType } from '@/lib/finance/types';
+import {
+  ACCOUNT_TEMPLATES,
+  findTemplate,
+  type AccountTemplate,
+} from '@/lib/finance/account-templates';
 
 const initial: ActionState = {};
 
@@ -48,6 +53,16 @@ export function NewAccountForm({
   const suggest = (v: BankValues) => {
     if (!nameTouched) setName(suggestAccountName(v.institution, v.kind));
   };
+  // HP-052: a template only fills the fields below; every one stays editable.
+  const [templateId, setTemplateId] = useState<string>('custom');
+  const template = findTemplate(templateId);
+  const pick = (t: AccountTemplate | null) => {
+    setTemplateId(t?.id ?? 'custom');
+    if (!t) return;
+    setType(t.type);
+    setName(t.name);
+    setNameTouched(false);
+  };
 
   // `other` has no sensible default, so the user must choose (§9).
   const nature = type === 'other' ? null : DEFAULT_NATURE[type];
@@ -65,11 +80,44 @@ export function NewAccountForm({
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
+        // The template picker only fills fields; the action accepts no such field.
+        data.delete('template');
         startTransition(() => action(data));
       }}
     >
       <input type="hidden" name="requestId" value={requestId} />
       {state.error ? <FormAlert tone="error">{state.error}</FormAlert> : null}
+
+      <fieldset className="mb-5">
+        <legend className="mb-2 font-medium text-text">Start from</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {[...ACCOUNT_TEMPLATES, null].map((t) => {
+            const id = t?.id ?? 'custom';
+            const selected = templateId === id;
+            return (
+              <label
+                key={id}
+                className={`flex min-h-11 cursor-pointer flex-col rounded-lg border px-3 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
+                  selected ? 'border-primary bg-tint-primary' : 'border-border bg-surface'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="template"
+                  value={id}
+                  checked={selected}
+                  onChange={() => pick(t)}
+                  className="sr-only"
+                />
+                <span className="font-medium text-text">{t?.label ?? 'Custom'}</span>
+                <span className="hp-small text-text-muted">
+                  {t?.description ?? 'Choose every detail yourself'}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
 
       <SelectField
         id="type"
@@ -89,9 +137,10 @@ export function NewAccountForm({
         <input type="hidden" name="nature" value={nature} />
       ) : (
         <SelectField
+          key={`nature-${templateId}`}
           id="nature"
           label="Money you own, or money you owe?"
-          defaultValue="asset"
+          defaultValue={template?.nature ?? 'asset'}
           wrapClassName="mb-4"
         >
           <option value="asset">Money I own (asset)</option>
@@ -117,7 +166,9 @@ export function NewAccountForm({
       />
       {isBank ? null : (
         <FormField
+          key={`institution-${templateId}`}
           id="institutionName"
+          defaultValue={template?.institution}
           label={isLoan ? 'Lender' : 'Bank or provider (optional)'}
           required={isLoan}
           error={state.fieldErrors?.institutionName}
@@ -228,6 +279,10 @@ export function NewAccountForm({
             interest.
           </p>
         </fieldset>
+      ) : null}
+
+      {template?.note ? (
+        <p className="hp-small mb-5 text-text-muted">{template.note}</p>
       ) : null}
 
       <Button type="submit" disabled={pending} size="lg" className="w-full">
