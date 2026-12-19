@@ -1,4 +1,13 @@
-import { formatMoney, negate, type Money } from '@/lib/money';
+'use client';
+
+import {
+  formatMoney,
+  MASKED_MONEY_LABEL,
+  maskMoney,
+  negate,
+  type Money,
+} from '@/lib/money';
+import { usePrivacy } from '@/components/privacy/privacy-provider';
 import type { AnalyticsClass } from '@/lib/finance/balance';
 import { cn } from '@/lib/utils/cn';
 
@@ -13,6 +22,8 @@ import { cn } from '@/lib/utils/cn';
  * of the stored number. Amounts are stored unsigned (Phase 02 §73) and the
  * direction lives in the type, so a ₱4,800 expense must read −₱4,800: taking
  * the sign from the value would print every expense as a gain.
+ *
+ * In privacy mode (HP-053) the digits and the spoken label are both hidden.
  */
 export function Amount({
   value,
@@ -42,6 +53,19 @@ export function Amount({
   const outgoing = tone === 'expense';
   const signed = showSign && outgoing && value.minor > 0n ? negate(value) : value;
   const withSign = showSign && (tone === 'income' || tone === 'refund' || outgoing);
+
+  const { hidden } = usePrivacy();
+  if (hidden) {
+    return (
+      <span
+        className={cn('hp-amount', sizes[size], 'text-text-muted', className)}
+        aria-label={MASKED_MONEY_LABEL}
+        data-masked=""
+      >
+        {maskMoney(value)}
+      </span>
+    );
+  }
 
   return (
     <span

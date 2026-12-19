@@ -6,7 +6,7 @@ import type { ActionState } from '@/app/actions/auth';
 import { Badge } from '@/components/ui/badge';
 import { SelectField } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
-import { formatMoney } from '@/lib/money';
+import { MoneyText } from '@/components/finance/money-text';
 import type { ExpectedEvent, ExpectedEventStatus } from '@/types/recurring';
 
 const initial: ActionState = {};
@@ -63,7 +63,7 @@ export function OccurrenceList({
                 <div className="min-w-0">
                   <p className="hp-body font-medium text-text">{event.scheduledDate}</p>
                   <p className="mt-0.5 text-xs text-text-muted">
-                    {formatMoney(event.amount)}
+                    <MoneyText value={event.amount} />
                     {!event.includeInForecast && canAct ? ' · not in forecast' : ''}
                     {event.detachedFromRule ? ' · edited' : ''}
                   </p>

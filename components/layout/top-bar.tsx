@@ -4,6 +4,7 @@ import { TextField } from '@/components/ui/field';
 import { AppLogo } from '@/components/brand/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { PrivacyToggle } from '@/components/privacy/privacy-toggle';
 import { NavDrawer } from '@/components/navigation/nav-drawer';
 import type { NavItem } from '@/lib/constants/navigation';
 
@@ -89,6 +90,8 @@ export function TopBar({
         <div className="hidden sm:block">
           <ThemeToggle />
         </div>
+
+        <PrivacyToggle />
 
         <Link
           href="/notifications"

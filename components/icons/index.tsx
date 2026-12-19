@@ -269,3 +269,23 @@ export function Icon({ name, ...rest }: IconProps & { name: IconName }) {
   const Component = ICONS[name];
   return <Component {...rest} />;
 }
+
+export function EyeIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.75" />
+    </Svg>
+  );
+}
+
+export function EyeOffIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4" />
+      <path d="M6.6 6.7C3.9 8.4 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.4-1.1" />
+      <path d="M9.9 9.9a2.75 2.75 0 0 0 3.9 3.9" />
+      <path d="m3.5 3.5 17 17" />
+    </Svg>
+  );
+}

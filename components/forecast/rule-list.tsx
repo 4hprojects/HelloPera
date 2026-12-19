@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/states';
 import { buttonClass } from '@/components/ui/button';
-import { formatMoney } from '@/lib/money';
+import { moneyFormatter } from '@/lib/privacy/server';
 import type { RecurringRule, RuleStatus } from '@/types/recurring';
 import type { RuleType } from '@/schemas/recurring.schema';
 
@@ -26,7 +26,8 @@ const TYPE_LABEL: Record<RuleType, string> = {
   expected_income: 'Expected income',
 };
 
-export function RuleList({ rules }: { rules: RecurringRule[] }) {
+export async function RuleList({ rules }: { rules: RecurringRule[] }) {
+  const fmt = await moneyFormatter();
   if (!rules.length) {
     return (
       <EmptyState
@@ -64,7 +65,7 @@ export function RuleList({ rules }: { rules: RecurringRule[] }) {
                 {/* Colour is never the only signal — the label carries it too. */}
                 <Badge tone={status.tone}>{status.label}</Badge>
                 <span className="hp-body font-semibold text-text">
-                  {formatMoney(rule.amount)}
+                  {fmt(rule.amount)}
                 </span>
               </div>
             </Link>

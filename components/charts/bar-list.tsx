@@ -1,4 +1,5 @@
-import { formatMoney, type Money } from '@/lib/money';
+import { type Money } from '@/lib/money';
+import { moneyFormatter } from '@/lib/privacy/server';
 import { cn } from '@/lib/utils/cn';
 
 export type BarListItem = { label: string; amount: Money; colour: string };
@@ -13,7 +14,7 @@ export type BarListItem = { label: string; amount: Money; colour: string };
  * zero — render as a zero-width bar with the real figure beside it rather
  * than being dropped, so a total still reconciles against its parts.
  */
-export function BarList({
+export async function BarList({
   items,
   caption,
   className,
@@ -22,6 +23,7 @@ export function BarList({
   caption: string;
   className?: string;
 }) {
+  const fmt = await moneyFormatter();
   const max = items.reduce((m, i) => (i.amount.minor > m ? i.amount.minor : m), 0n);
 
   return (
@@ -45,7 +47,7 @@ export function BarList({
                 <span className="mb-1 flex items-baseline justify-between gap-3">
                   <span className="truncate text-sm text-text">{item.label}</span>
                   <span className="hp-amount shrink-0 text-sm text-text-muted">
-                    {formatMoney(item.amount)}
+                    {fmt(item.amount)}
                   </span>
                 </span>
                 <span

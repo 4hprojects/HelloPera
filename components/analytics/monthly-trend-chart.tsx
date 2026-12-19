@@ -4,7 +4,8 @@ import { CHART_TOKENS } from '@/components/charts/tokens';
 import { SectionCard } from '@/components/ui/card';
 import { compactMoney } from '@/lib/analytics/format';
 import { toChartValues } from '@/lib/analytics/series';
-import { formatMoney, money } from '@/lib/money';
+import { money } from '@/lib/money';
+import { moneyFormatter, privacyHidden } from '@/lib/privacy/server';
 import { cn } from '@/lib/utils/cn';
 import type { MonthlyTrendPoint } from '@/lib/analytics/aggregate';
 import type { TrendMonths } from '@/types/dashboard';
@@ -23,7 +24,7 @@ import type { TrendMonths } from '@/types/dashboard';
  */
 const WINDOWS: TrendMonths[] = [3, 6, 12];
 
-export function MonthlyTrendChart({
+export async function MonthlyTrendChart({
   points,
   currency,
   months,
@@ -49,6 +50,8 @@ export function MonthlyTrendChart({
    */
   showWindows?: boolean;
 }) {
+  const fmt = await moneyFormatter();
+  const hidden = await privacyHidden();
   const hasActivity = points.some((p) => p.rowCount > 0);
 
   return (
@@ -101,8 +104,8 @@ export function MonthlyTrendChart({
               values: toChartValues(points.map((p) => p.netCashFlow.minor)),
             },
           ]}
-          formatTick={(minor) => compactMoney(minor, currency)}
-          formatValue={(minor) => formatMoney(money(BigInt(Math.round(minor)), currency))}
+          formatTick={(minor) => (hidden ? '•••' : compactMoney(minor, currency))}
+          formatValue={(minor) => fmt(money(BigInt(Math.round(minor)), currency))}
           caption={`Monthly income, net expenses and net cash flow in ${currency}, last ${months} ${
             months === 1 ? 'month' : 'months'
           }`}

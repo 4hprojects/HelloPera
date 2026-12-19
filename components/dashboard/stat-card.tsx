@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { Sparkline } from '@/components/charts/sparkline';
 import { ExpenseIcon, type IconName, Icon, IncomeIcon } from '@/components/icons';
 import { Card, IconChip, type ChipTone } from '@/components/ui/card';
-import { formatMoney, type Money } from '@/lib/money';
+import { type Money } from '@/lib/money';
+import { moneyFormatter } from '@/lib/privacy/server';
 import { cn } from '@/lib/utils/cn';
 
 /**
@@ -14,7 +15,7 @@ import { cn } from '@/lib/utils/cn';
  * rather than a coloured triangle. `goodWhenUp` flips which direction is
  * green: expenses rising is not good news.
  */
-export function StatCard({
+export async function StatCard({
   label,
   icon,
   tone = 'primary',
@@ -37,6 +38,7 @@ export function StatCard({
   trend?: readonly number[];
   href?: string;
 }) {
+  const fmt = await moneyFormatter();
   const sparkColour =
     tone === 'danger'
       ? 'var(--hp-chart-2)'
@@ -53,7 +55,7 @@ export function StatCard({
         <span className="hp-small font-medium text-text-muted">{label}</span>
       </div>
 
-      <p className="hp-amount hp-amount-lg mt-3 text-text">{formatMoney(value)}</p>
+      <p className="hp-amount hp-amount-lg mt-3 text-text">{fmt(value)}</p>
 
       <div className="mt-1.5 min-h-[1.25rem]">
         {note ? (

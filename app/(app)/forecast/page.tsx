@@ -9,7 +9,8 @@ import { ForecastAssumptionsPanel } from '@/components/forecast/forecast-assumpt
 import { requireUser } from '@/lib/auth/guards';
 import { todayInTimezone } from '@/lib/finance/obligation';
 import { compactMoney } from '@/lib/analytics/format';
-import { formatMoney, isNegative, money } from '@/lib/money';
+import { isNegative, money } from '@/lib/money';
+import { moneyFormatter, privacyHidden } from '@/lib/privacy/server';
 import { getForecast } from '@/services/forecast.service';
 import { getEffectivePlan } from '@/services/plan.service';
 import { allowedHorizons } from '@/lib/monetization/entitlements';
@@ -37,6 +38,8 @@ export default async function ForecastPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const fmt = await moneyFormatter();
+  const hidden = await privacyHidden();
   const { user, profile } = await requireUser();
   const params = await searchParams;
 
@@ -93,7 +96,7 @@ export default async function ForecastPage({
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardLabel>Cash today</CardLabel>
-          <p className="hp-h2 mt-1 text-text">{formatMoney(forecast.openingBalance)}</p>
+          <p className="hp-h2 mt-1 text-text">{fmt(forecast.openingBalance)}</p>
         </Card>
         <Card>
           <CardLabel>Projected in {horizon} days</CardLabel>
@@ -104,21 +107,21 @@ export default async function ForecastPage({
                 : 'hp-h2 mt-1 text-text'
             }
           >
-            {formatMoney(forecast.closingBalance)}
+            {fmt(forecast.closingBalance)}
           </p>
           <p className="mt-1 text-xs text-text-muted">
             {net === 0n
               ? 'No change projected'
-              : `${net > 0n ? '+' : '−'}${formatMoney(money(net < 0n ? -net : net, currency))}`}
+              : `${net > 0n ? '+' : '−'}${fmt(money(net < 0n ? -net : net, currency))}`}
           </p>
         </Card>
         <Card>
           <CardLabel>In / out</CardLabel>
           <p className="hp-body mt-1 font-semibold text-success-text">
-            +{formatMoney(forecast.totalInflows)}
+            +{fmt(forecast.totalInflows)}
           </p>
           <p className="hp-body font-semibold text-text">
-            −{formatMoney(forecast.totalOutflows)}
+            −{fmt(forecast.totalOutflows)}
           </p>
         </Card>
       </div>
@@ -131,12 +134,12 @@ export default async function ForecastPage({
       {forecast.shortfall ? (
         <div className="mb-4 rounded-[var(--radius-hp)] bg-tint-warning p-4">
           <p className="hp-body font-semibold text-warning-text">
-            Projected balance may fall below {formatMoney(money(0n, currency))} on{' '}
+            Projected balance may fall below {fmt(money(0n, currency))} on{' '}
             {forecast.shortfall.date}.
           </p>
           <p className="hp-body mt-1 text-sm text-warning-text">
-            Short by about {formatMoney(forecast.shortfall.amount)} at that point, based
-            on {forecast.shortfall.contributors.length}{' '}
+            Short by about {fmt(forecast.shortfall.amount)} at that point, based on{' '}
+            {forecast.shortfall.contributors.length}{' '}
             {forecast.shortfall.contributors.length === 1 ? 'movement' : 'movements'}{' '}
             scheduled on or before that date.
           </p>
@@ -150,8 +153,8 @@ export default async function ForecastPage({
             value: Number(p.closingProjectedBalance.minor),
           }))}
           colour={CHART_TOKENS.net}
-          formatTick={(minor) => compactMoney(minor, currency)}
-          formatValue={(minor) => formatMoney(money(BigInt(Math.round(minor)), currency))}
+          formatTick={(minor) => (hidden ? '•••' : compactMoney(minor, currency))}
+          formatValue={(minor) => fmt(money(BigInt(Math.round(minor)), currency))}
           caption={`Projected ${currency} balance each day for the next ${horizon} days.`}
           markerIndex={
             shortfallIndex != null && shortfallIndex >= 0 ? shortfallIndex : null

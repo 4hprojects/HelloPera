@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/states';
 import { buttonClass } from '@/components/ui/button';
-import { formatMoney } from '@/lib/money';
+import { moneyFormatter } from '@/lib/privacy/server';
 import { dueLabel } from '@/lib/analytics/format';
 import { daysBetween } from '@/lib/finance/obligation';
 import type { Confidence, ForecastEvent } from '@/types/forecast';
@@ -26,13 +26,14 @@ const CONFIDENCE: Record<
   optional: { label: 'Less certain', tone: 'neutral' },
 };
 
-export function ForecastTimeline({
+export async function ForecastTimeline({
   events,
   today,
 }: {
   events: ForecastEvent[];
   today: string;
 }) {
+  const fmt = await moneyFormatter();
   if (!events.length) {
     return (
       <EmptyState
@@ -77,7 +78,7 @@ export function ForecastTimeline({
                 }
               >
                 {incoming ? '+' : '−'}
-                {formatMoney(event.amount)}
+                {fmt(event.amount)}
               </span>
             </div>
           </div>

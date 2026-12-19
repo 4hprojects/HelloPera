@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { PrivacyProvider } from '@/components/privacy/privacy-provider';
+import { PRIVACY_COOKIE, privacyFromCookie } from '@/lib/privacy';
 import { createClient } from '@/lib/supabase/server';
 import { MobileNav } from '@/components/navigation/mobile-nav';
 import { Sidebar } from '@/components/navigation/sidebar';
@@ -35,6 +38,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const effective = await getEffectivePlan(user.id).catch(() => null);
   const planLabel = effective ? `${effective.plan.name} plan` : 'Free plan';
 
+  // HP-053 — read here so the first paint is already masked.
+  const privacyHidden = privacyFromCookie((await cookies()).get(PRIVACY_COOKIE)?.value);
+
   const navItems = profile.role === 'admin' ? [...appNav, adminEntry] : appNav;
   const navUser = {
     name: profile.full_name,
@@ -47,35 +53,37 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="flex min-h-dvh">
-      <Sidebar items={navItems} user={navUser} footer={logout} />
+    <PrivacyProvider initialHidden={privacyHidden}>
+      <div className="flex min-h-dvh">
+        <Sidebar items={navItems} user={navUser} footer={logout} />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          user={{ name: profile.full_name, email: profile.email ?? '' }}
-          unreadCount={unread}
-          nav={{ items: navItems, user: navUser, footer: logout }}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            user={{ name: profile.full_name, email: profile.email ?? '' }}
+            unreadCount={unread}
+            nav={{ items: navItems, user: navUser, footer: logout }}
+          />
+          <main id="main" className="flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
+            {deletion && (
+              <div role="alert" className="mb-4 rounded border border-warning p-4">
+                Account deletion is in progress. Financial records are read-only and some
+                files may already be removed.{' '}
+                <Link className="underline" href="/settings/delete">
+                  Resume deletion
+                </Link>
+              </div>
+            )}
+            {children}
+          </main>
+        </div>
+
+        <MobileNav
+          items={mobileNav}
+          moreItems={
+            profile.role === 'admin' ? [...mobileMoreNav, adminEntry] : mobileMoreNav
+          }
         />
-        <main id="main" className="flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
-          {deletion && (
-            <div role="alert" className="mb-4 rounded border border-warning p-4">
-              Account deletion is in progress. Financial records are read-only and some
-              files may already be removed.{' '}
-              <Link className="underline" href="/settings/delete">
-                Resume deletion
-              </Link>
-            </div>
-          )}
-          {children}
-        </main>
       </div>
-
-      <MobileNav
-        items={mobileNav}
-        moreItems={
-          profile.role === 'admin' ? [...mobileMoreNav, adminEntry] : mobileMoreNav
-        }
-      />
-    </div>
+    </PrivacyProvider>
   );
 }
