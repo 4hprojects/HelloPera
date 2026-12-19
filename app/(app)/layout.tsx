@@ -8,7 +8,14 @@ import { Sidebar } from '@/components/navigation/sidebar';
 import { TopBar } from '@/components/layout/top-bar';
 import { LogoutButton } from '@/components/auth/logout-button';
 import { requireUser } from '@/lib/auth/guards';
-import { adminEntry, appNav, mobileMoreNav, mobileNav } from '@/lib/constants/navigation';
+import {
+  adminEntry,
+  appNav,
+  mobileMoreNav,
+  mobileNav,
+  withFlags,
+} from '@/lib/constants/navigation';
+import { isFlagEnabled } from '@/services/plan.service';
 import { unreadCount } from '@/services/notification.service';
 import { getEffectivePlan } from '@/services/plan.service';
 
@@ -41,7 +48,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // HP-053 — read here so the first paint is already masked.
   const privacyHidden = privacyFromCookie((await cookies()).get(PRIVACY_COOKIE)?.value);
 
-  const navItems = profile.role === 'admin' ? [...appNav, adminEntry] : appNav;
+  const [mainNav, moreNav] = await Promise.all([
+    withFlags(appNav, isFlagEnabled),
+    withFlags(mobileMoreNav, isFlagEnabled),
+  ]);
+  const navItems = profile.role === 'admin' ? [...mainNav, adminEntry] : mainNav;
   const navUser = {
     name: profile.full_name,
     email: profile.email ?? '',
@@ -79,9 +90,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
         <MobileNav
           items={mobileNav}
-          moreItems={
-            profile.role === 'admin' ? [...mobileMoreNav, adminEntry] : mobileMoreNav
-          }
+          moreItems={profile.role === 'admin' ? [...moreNav, adminEntry] : moreNav}
         />
       </div>
     </PrivacyProvider>

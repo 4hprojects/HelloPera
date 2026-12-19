@@ -1946,6 +1946,83 @@ try {
     console.log('PASS: reconciliation records, adjusts with a reason, replays, undoes, and stays private (HP-046)');
   }
   {
+    // HP-048: monthly budgets. Writes only through set_budget.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'budget@example.test'),($2,'budget-b@example.test')",
+      [u, other],
+    );
+    const sys = await scalar(
+      "select id from public.categories where is_system and type in ('expense','both') order by name limit 1",
+    );
+    const incomeOnly = await scalar(
+      "select id from public.categories where is_system and type = 'income' limit 1",
+    );
+    const theirs = await scalar(
+      "insert into public.categories(user_id,name,type) values($1,'Their hobby','expense') returning id",
+      [other],
+    );
+    const set = (cat, month, amount, user = u, currency = 'PHP') =>
+      scalar('select public.set_budget($1,$2,$3,$4::date,$5::numeric)', [user, cat, currency, month, amount]);
+    const fails = (promise, code) =>
+      assert.rejects(promise, (e) => e.message.includes(code), code);
+
+    // Any day of the month lands on the first; a second write is an update.
+    const first = await set(sys, '2026-12-17', '5000.00');
+    const same = await set(sys, '2026-12-01', '6000.50');
+    assert.equal(first, same, 'one row per category, currency and month');
+    assert.deepEqual(
+      (await db.query('select effective_month::text as m, amount::text as a from public.budgets where id=$1', [first])).rows[0],
+      { m: '2026-12-01', a: '6000.50' },
+    );
+    await set(sys, '2027-02-01', null); // stop from February
+    assert.equal(
+      await scalar('select count(*)::int from public.budgets where user_id=$1 and amount is null', [u]),
+      1,
+    );
+
+    await fails(set(sys, '2026-12-01', '0'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '-5'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '1.005'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '10', u, 'php'), 'BUDGET_INVALID_CURRENCY');
+    await fails(set(theirs, '2026-12-01', '10'), 'CATEGORY_NOT_FOUND');
+    await fails(set(incomeOnly, '2026-12-01', '10'), 'CATEGORY_NOT_FOUND');
+
+    // Browser roles read their own rows and cannot write or call the RPC.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      assert.equal(await scalar('select count(*)::int from public.budgets'), 2);
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.budgets'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.budgets(user_id,category_id,currency_code,effective_month,amount) values($1,$2,'PHP','2026-12-01',1)",
+          [other, sys],
+        ),
+        /permission denied/,
+      );
+      await assert.rejects(set(sys, '2026-12-01', '10', other), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+
+    // The ledger freeze covers budgets too.
+    await db.query("update public.feature_flags set enabled=false where key='financial_writes_enabled'");
+    try {
+      await fails(set(sys, '2027-03-01', '10'), 'FINANCIAL_WRITES_DISABLED');
+    } finally {
+      await db.query("update public.feature_flags set enabled=true where key='financial_writes_enabled'");
+    }
+    assert.equal(
+      await scalar("select enabled from public.feature_flags where key='budgets_enabled'"),
+      true,
+    );
+    console.log('PASS: budgets upsert per month, validate category and amount, freeze, and stay private (HP-048)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (

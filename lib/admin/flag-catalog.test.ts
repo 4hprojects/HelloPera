@@ -16,6 +16,7 @@ const SEEDED = [
   'push_enabled',
   'financial_writes_enabled',
   'retention_enabled',
+  'budgets_enabled',
 ];
 
 describe('flag catalog', () => {

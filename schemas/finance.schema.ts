@@ -338,3 +338,14 @@ export const voidReconciliationSchema = z.object({
   accountId: z.string().uuid(),
   reason: z.string().trim().min(1, 'Give a reason for undoing it.').max(500),
 });
+
+/** HP-048: plan one category from one month on. A blank amount stops the budget. */
+export const setBudgetSchema = z.object({
+  categoryId: z.string().uuid('Choose a category.'),
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.')
+    .transform((m) => `${m}-01`),
+  amount: z.preprocess(blankToUndefined, positiveAmount.optional()),
+  currencyCode,
+});

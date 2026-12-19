@@ -746,6 +746,12 @@ These tables have RLS enabled and **no policy on purpose**. With no policy, Post
 - An opening balance is dated the day the account was created, so a statement from an earlier date compares against the entries that existed then.
 - The DB suite checks that `derive_account_balance_as_of(…, '9999-12-31')` equals `derive_account_balance`, so the two copies of the balance matrix cannot drift.
 
+## Budgets (HP-048)
+
+`budgets` holds one planned monthly amount per category and currency, effective from `effective_month` (always the 1st) until a later row for the same category replaces it. A null `amount` stops the budget from that month. Nothing stores the actual spend: the app recomputes it from `read_analytics_snapshot` with the analytics rules. It counts confirmed expenses net of refunds, with each refund attributed to the original purchase's category. Transfers (loan principal included), adjustments and opening balances are excluded. Unspent money never rolls over (D-010).
+
+Writes go only through `set_budget(user, category, currency, month, amount)`, which is service-role only. It accepts only active categories that are system or the caller's own, of type `expense` or `both`, with an amount above zero to two decimals. RLS allows the owner to read their own rows. Deletion and freeze triggers apply. The `budgets_enabled` flag hides the page and menu entry.
+
 ## Creation Order
 
 ```text

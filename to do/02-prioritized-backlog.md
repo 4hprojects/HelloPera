@@ -49,7 +49,10 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-044 | P2 | in progress | Docs, migrations and counts reconciliation |
 | HP-045 | P1 | verified | Matrix group in the DB suite. Refund-link guard (`f2de2dd`). Hosted refund race on staging: 3/6 accepted, 90.00 of 100.00. Installments, recurring, export and deletion rows are covered by existing DB groups. |
 | HP-046 | P1 | under validation | Table, RPCs, page `/accounts/[id]/reconcile`, export and audit. DB suite plus 11 action tests; hosted RPC smoke test on staging (rolled back). The browser journey needs OA-002. |
-| HP-047–052 | P2 | not started | Product scope (file 14) |
+| HP-047 | P2 | not started | Quick entry (file 14) |
+| HP-048 | P2 | implemented, under validation | Monthly budgets: migration `20261220000100` (staging applied, 60 migrations), `set_budget` RPC, no rollover (D-010). `lib/budgets/index.test.ts` covers refunds, transfers/principal, overspend, month boundaries and timezone. PGlite group HP-048. Live check on staging data: Food 1,850.40 + 245.00 = 2,095.40 against 1,500.00, shown as over by 595.40. Saving from the UI needs the staging secret key (OA-002) |
+| HP-049–051 | P2 | not started | Goals, dashboard, calendar (file 14) |
+| HP-052 | P2 | implemented, under validation | Ten PH account templates that only fill the existing form; no integration or partnership claims (test-guarded). Live check at 390px on staging: the BNPL, SSS loan and utang templates set type, nature, name and lender |
 | HP-053 | P2 | implemented, under validation | Privacy mode: per-device `hp_privacy` cookie; every money path masks to a fixed `₱•••••` with aria-label "Amount hidden", chart axis ticks included. `components/privacy/privacy.test.tsx`, `lib/privacy/server.test.ts`. Live QA on local dev against staging with a synthetic user: 93 figures on dashboard/accounts/forecast/transactions, 0 left when hidden (D-009) |
 | HP-054–057 | P2/P3 | not started | Growth, ops and privacy (file 15) |
 | HP-058–059 | P3 | deferred | Future scope; design notes only |

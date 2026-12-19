@@ -15,26 +15,29 @@ export const isoDate = z
   }, 'Use a valid date');
 
 function canonicalMoney(options: { positive: boolean }) {
-  return z.string().min(1, 'Enter an amount').transform((value, ctx) => {
-    try {
-      const minor = parseDecimal(value);
-      if (options.positive && minor <= 0n) {
-        ctx.addIssue({ code: 'custom', message: 'Amount must be greater than zero' });
+  return z
+    .string()
+    .min(1, 'Enter an amount')
+    .transform((value, ctx) => {
+      try {
+        const minor = parseDecimal(value);
+        if (options.positive && minor <= 0n) {
+          ctx.addIssue({ code: 'custom', message: 'Amount must be greater than zero' });
+          return z.NEVER;
+        }
+        if (minor > MAX_DATABASE_MINOR || minor < -MAX_DATABASE_MINOR) {
+          ctx.addIssue({ code: 'custom', message: 'Amount is too large' });
+          return z.NEVER;
+        }
+        return toDecimalString(minor);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          message: error instanceof MoneyError ? error.message : 'Enter a valid amount',
+        });
         return z.NEVER;
       }
-      if (minor > MAX_DATABASE_MINOR || minor < -MAX_DATABASE_MINOR) {
-        ctx.addIssue({ code: 'custom', message: 'Amount is too large' });
-        return z.NEVER;
-      }
-      return toDecimalString(minor);
-    } catch (error) {
-      ctx.addIssue({
-        code: 'custom',
-        message: error instanceof MoneyError ? error.message : 'Enter a valid amount',
-      });
-      return z.NEVER;
-    }
-  });
+    });
 }
 
 export const positiveAmount = canonicalMoney({ positive: true });

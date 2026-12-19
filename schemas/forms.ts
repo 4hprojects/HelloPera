@@ -81,6 +81,9 @@ export const FORMS = {
     ]),
     voidReconciliation: formSchema(['id', 'accountId', 'reason']),
   },
+  budgets: {
+    setBudget: formSchema(['categoryId', 'month', 'amount', 'currencyCode']),
+  },
   finance: {
     createAccount: formSchema([
       'requestId',
