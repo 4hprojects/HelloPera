@@ -14,7 +14,7 @@ for the upgrade and release procedure.
 | Release hook | Optional full SHA validated against connected deployment branch |
 | Status | Project-scoped bearer token, SHA, active state and public-config fingerprint |
 | Health | /api/health for liveness; /api/health/ready for dependency monitoring |
-| Upload/proxy | Existing 10 MB nginx limit and 60-second request timeout; app files limited to 8 MB |
+| Upload/proxy | 10 MB nginx limit and 60-second request timeout for app requests; documents upload directly to Storage by signed URL (images ≤ 25 MiB, PDFs ≤ 20 MiB, `lib/documents/validation.ts`) |
 | Scheduler | Supabase pg_cron; push caller deferred with push disabled |
 | Persistence | Supabase; local container storage is ephemeral |
 | Rollback | Retained healthy image; original public config; current runtime secrets |

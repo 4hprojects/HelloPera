@@ -273,3 +273,33 @@ Probe limitation: the session pooler caps clients at 15, so the probe uses 12 se
 ### Not run, and why
 
 `npm run test:integration`, `test:e2e:staging` and `test:performance:*` need the staging secret key and app URL (OA-002). `verify:restore` needs OA-003. Nothing ran against production except read-only catalog queries and advisors.
+
+### Product, operations and privacy (19–20 Dec)
+
+Branch `feat/dec-2026-roadmap`, head `f31835e`. Local gates on each commit: typecheck, lint, `npm test` (now 101 files / 1,172 tests), `npm run test:db` (exit 0, new groups HP-048, HP-049, HP-055, HP-056), and `npm run build`. `npm run test:e2e` passed 21 of 21 after HP-054.
+
+**Live UI checks.** These ran on local `next dev` from a scratch worktree, pointed at **staging** with the publishable key only, signed in as one synthetic user (`qa-hp053@example.test`, seeded by SQL with made-up data). Without the secret key (OA-002), saving from the UI and the flag reads could not run. Flag-gated pages were therefore exercised with the flag check stubbed in the scratch worktree only; the stub was reverted and never committed. With the real check, `/budgets` returned 404, which confirms it fails closed.
+
+| Item | Check | Result |
+| --- | --- | --- |
+| HP-053 privacy mode | Playwright over dashboard, accounts, forecast, transactions | 93 figures shown; 0 left after the toggle; the toggle sets aria-pressed; chart ticks masked |
+| HP-052 templates | 390 px, BNPL / SSS loan / utang | type, nature, name and lender filled; the liability label follows the choice |
+| Phone top bar | Element boxes at 360 px | fits with 14 px spare; the search box no longer overlaps the toggle |
+| HP-048 budgets | Seeded `set_budget` rows | Food 1,850.40 + 245.00 = 2,095.40 against 1,500.00 → over by 595.40; total left 3,404.60 |
+| HP-049 goals | Seeded goals and allocations | free 31,250.75 = 81,250.75 − 50,000.00; 14,000.00 a month over 5 months; the allocation posted no transaction |
+| HP-050 dashboard | Card text | liquid 86,205.75 (81,250.75 + 4,955.00); projected 98,085.20; as-of line with Asia/Manila |
+| HP-051 forecast | With and without `?income=0` | 98,085.20 vs 83,085.20, lowest 2026-12-25; calendar has 31 cells, screen-reader text lists the 22 Dec inflow and the 25 Dec outflow |
+| HP-047 quick entry | Playwright | defaults GCash for expense, BPI for income, BPI→GCash for transfer; Food chip; Duplicate prefills 245.00 Jollibee GCash Food |
+
+**Staging migrations.** `20261220000100` budgets, `000200` savings goals, `000300` platform usage and `000400` product metrics were applied one at a time after the ref and count checks: 59 → 63, all OK. Advisors re-run afterwards (security and performance): no new findings. The 14 documented server-only RLS INFO notices remain, plus leaked-password protection (OA-001) and the 8 accepted unindexed foreign keys.
+
+**Defects found and fixed this pass.**
+- The phone top-bar search overlapped the privacy toggle.
+- The balance label for "Other" accounts ignored the liability choice.
+- The OCR client had no explicit timeout (SDK default of about 10 minutes).
+- The assistant lost its timeout when constructed with a key.
+- OCR output truncated at `max_tokens` could become a partial draft.
+- The privacy page claimed admins cannot see balances, but the integrity check shows them for drifting accounts.
+- The privacy page omitted processors and the storage region.
+
+**Not run.** Hosted HTTP-path tests, saving from the UI, and the 10-second entry benchmark with real people. These need OA-002 and OA-008.

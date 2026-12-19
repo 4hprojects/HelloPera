@@ -1,11 +1,11 @@
 # Deployment readiness record — 25 September 2026
 
-> **Current status, 3 November 2026.** The figures below are from 25 September
-> and are kept as history. Now: 55 migrations. On the stacked fix branches
-> (PRs #2 to #4): 1,015 unit tests, the PGlite DB suite over all migrations, and
-> 15 public browser checks pass. The production dependency audit is clean.
-> Nothing has run against a hosted database since, and HP-016 to HP-019 remain
-> open. Task status lives in [../to do/09-audit-2026-11-03.md](<../to do/09-audit-2026-11-03.md>).
+> **Current status, 20 December 2026.** The figures below are from 25 September
+> and are kept as history. Now: 63 migrations, all applied to `hellopera-staging`;
+> production has 45 (OA-010). On `feat/dec-2026-roadmap`: 101 unit test files
+> (1,172 tests), the PGlite DB suite over all migrations, and 21 public browser
+> checks pass. The production dependency audit is clean. Task status lives in
+> the December table of [../to do/02-prioritized-backlog.md](<../to do/02-prioritized-backlog.md>).
 
 **Public launch: not yet verified.** Historical record; current task status and evidence are in [../to do/README.md](<../to do/README.md>). This record supersedes historical phase status
 and the previous checklist. Deployment steps and exact settings live in
