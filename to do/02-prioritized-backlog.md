@@ -34,7 +34,7 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-020–023 | P3 | deferred | Providers stay off by design |
 | HP-024 | P2 | verified | Local e2e |
 | HP-025 | P1 | under validation | DB trigger freeze local; hosted check pending |
-| HP-026 | P1 | in progress | Correlation id on audit rows (December work) |
+| HP-026 | P1 | verified | Atomic change+audit (DB suite, injected failure rolls back). Correlation id in audit metadata and log lines, plus a reference in the failure message (`lib/auth/admin.test.ts`). Hosted rolled-back probe on staging: audit row carries correlation and reason. |
 | HP-027 | P0 | under validation | Dec: strict-schema regression fixed (`cf72676`). Dashboard check is OA-004. |
 | HP-028–030 | P0 | verified | Local; HP-030 trigger present on staging |
 | HP-031–035 | P1 | under validation | Merged Dec 19; migrations on staging; hosted behaviour pending OA-002 |

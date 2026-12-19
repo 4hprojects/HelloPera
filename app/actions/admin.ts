@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { flagInfo } from '@/lib/admin/flag-catalog';
-import { adminAction, AdminActionError, rejectSelfTarget } from '@/lib/auth/admin';
+import {
+  adminAction,
+  AdminActionError,
+  AdminChangeFailedError,
+  rejectSelfTarget,
+} from '@/lib/auth/admin';
 import { log } from '@/lib/log';
 import { ENTITLEMENT_KEYS } from '@/lib/monetization/entitlements';
 import { METERED_FEATURES } from '@/lib/monetization/limits';
@@ -32,6 +37,8 @@ const CONFIRM = 'CONFIRM';
 
 function fail(error: unknown): ActionState {
   if (error instanceof AdminActionError) return { error: error.message };
+  // Already logged with its correlation id; the message carries the reference.
+  if (error instanceof AdminChangeFailedError) return { error: error.message };
   log.error('admin action failed', {
     m: error instanceof Error ? error.message : 'unknown',
   });
