@@ -1,6 +1,59 @@
 # Prioritized implementation backlog
 
-> **Re-audited 3 November 2026.** Current statuses and the new tasks HP-027 to HP-038 are in [09-audit-2026-11-03.md](09-audit-2026-11-03.md). Where the two disagree, that file wins. The task records below keep their original acceptance criteria.
+> **Reconciled 19 December 2026.** The [December status table](#december-2026-status) below is the current source of truth for HP-001 to HP-060. The November statuses in [09-audit-2026-11-03.md](09-audit-2026-11-03.md) and the October priority index further down are history. The task records keep their original acceptance criteria. New records HP-039 to HP-060 are at the [end of this file](#hp-039).
+
+<a id="december-2026-status"></a>
+
+## December 2026 status
+
+Statuses (from `AGENT-INSTRUCTIONS.md`): **verified** (acceptance evidence attached, local and hosted where required), **under validation** (implemented with local evidence; a hosted check is still required), **implemented**, **in progress**, **not started**, **blocked external** (waiting on an [owner action](OWNER-ACTIONS.md)), **deferred** (with rationale), **not applicable**. Evidence is in [08-validation-and-evidence.md](08-validation-and-evidence.md#december-2026).
+
+Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on `feat/dec-2026-roadmap`.
+
+| ID | Pri | Status | Note / remaining (Dec 19) |
+| --- | --- | --- | --- |
+| HP-001 | P1 | in progress | Nov fix verified. **New:** 7 moderate Next 16.4.4 advisories and 1 semver advisory (Dec 19 `npm audit --omit=dev`). See the Dec evidence. |
+| HP-002 | P1 | under validation | Local tests pass. Hosted signed-URL check needs OA-002. |
+| HP-003 | P1 | under validation | Code fixed (HP-028). A hosted concurrent draft-confirm probe is still to write: it needs OCR/extraction fixtures. |
+| HP-004 | P1 | verified | Local; DB boundary test |
+| HP-005 | P1 | under validation | Needs a hosted PostgREST round trip (OA-002). |
+| HP-006 | P1 | verified | DB-level hosted proof on staging: 12 concurrent replays gave 1 entry; a mismatched payload was refused (`scripts/probe-staging-concurrency.mjs`). The PostgREST path stays in the integration suite (OA-002). |
+| HP-007 | P1 | verified | Hosted: 12 concurrent writes on one account; stored balance = derived ledger (staging probe) |
+| HP-008 | P1 | verified | Local behavioural sweep. The cross-user integration test is ready for staging (OA-002). |
+| HP-009 | P1 | blocked external | Browser journeys need a staging app (OA-002). |
+| HP-010 | P2 | blocked external | As HP-009 |
+| HP-011 | P1 | blocked external | Hosted storage (OA-002) |
+| HP-012 | P1 | blocked external | Hosted performance profiles (OA-002) |
+| HP-013 | P1 | verified | Local |
+| HP-014 | P2 | verified | Re-run for December counts (HP-044) |
+| HP-015 | P2 | blocked external | Code supports all three trust modes (D-004). Origin lock is OA-004. |
+| HP-016 | P1 | blocked external | Staging DB current (57/57). The staging deploy has never succeeded (OA-002). |
+| HP-017 | P1 | blocked external | OA-002, OA-004 |
+| HP-018 | P1 | blocked external | OA-003 |
+| HP-019 | P1 | blocked external | OA-003 |
+| HP-020–023 | P3 | deferred | Providers stay off by design |
+| HP-024 | P2 | verified | Local e2e |
+| HP-025 | P1 | under validation | DB trigger freeze local; hosted check pending |
+| HP-026 | P1 | in progress | Correlation id on audit rows (December work) |
+| HP-027 | P0 | under validation | Dec: strict-schema regression fixed (`cf72676`). Dashboard check is OA-004. |
+| HP-028–030 | P0 | verified | Local; HP-030 trigger present on staging |
+| HP-031–035 | P1 | under validation | Merged Dec 19; migrations on staging; hosted behaviour pending OA-002 |
+| HP-036 | P2 | in progress | Dev advisories accepted in Nov; Dec audit re-run |
+| HP-037 | P2 | in progress | Action tests extended in Dec |
+| HP-038 | P2 | verified | Local |
+| HP-039 | P1 | verified | Migration, DB test and staging advisor clear (`4bd7425`) |
+| HP-040 | P1 | blocked external | Turnstile paths verified in code and tests. Leaked-password protection is OA-001. |
+| HP-041 | P1 | verified | Documented and pinned; matches the staging advisor (`ebb25f4`) |
+| HP-042 | P2 | verified | 22 indexes; staging 30 → 8 accepted (`6f1f11a`). Query plans pending data (HP-012). |
+| HP-043 | P1 | in progress | Deployment baseline: staging deploy broken (OA-002); production 45/57 migrations (OA-010) |
+| HP-044 | P2 | in progress | Docs, migrations and counts reconciliation |
+| HP-045 | P1 | not started | Financial acceptance matrix |
+| HP-046 | P1 | not started | Reconciliation |
+| HP-047–053 | P2 | not started | Product scope (file 14) |
+| HP-054–057 | P2/P3 | not started | Growth, ops and privacy (file 15) |
+| HP-058–059 | P3 | deferred | Future scope; design notes only |
+| HP-060 | P3 | not started | Beta plan; recruiting is OA-008 |
+
 
 Audit: 1 October 2026. These are **future tasks**, not changes performed by the audit. Evidence labels describe the stated observation, not a production exploit claim. See [priority rules](README.md) and [check results](08-validation-and-evidence.md).
 

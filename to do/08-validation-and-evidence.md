@@ -217,3 +217,59 @@ Environment: disposable Supabase project `ebtkpymtrouewzwxmqje` (staging; produc
 - **Defect found only on the hosted database and fixed:** the six `*_exact` views created by `20261004000100` inherited Supabase's default grants, giving `authenticated` INSERT/UPDATE/DELETE/TRUNCATE (base tables remained read-only, so no write path was demonstrated). Fixed by forward migration `20261004000500_exact_views_read_only.sql`; applied to staging; browser roles now hold zero write privileges on public tables/views. The isolated database test bootstrap now mirrors Supabase default privileges and asserts this, and was confirmed to fail before the fix.
 - New service-only functions (`admin_apply_change`, `admin_overview_counts`, idempotent creators, `assert_financial_writes_enabled`, `run_recurring_generation`) are not executable by `anon` or `authenticated`; `read_analytics_snapshot` and `list_payment_candidates` are executable by `authenticated` only.
 - Local: typecheck, lint, 831 unit tests, 13 isolated DB test blocks pass.
+
+<a id="december-2026"></a>
+
+## December 2026 implementation evidence
+
+Executor: Claude Code under `AGENT-INSTRUCTIONS.md`. Local runtime: Node 22.23.1 (nvm). The local `.env` targets **production**, so no local command wrote to it. Hosted writes went only to `hellopera-staging` (ref ending `mqje`), through a scratch env file. Each run first checked the connection user's ref and the applied-migration count. No secret, URL or user record appears here.
+
+### Baseline (19 Dec)
+
+| Item | Result |
+| --- | --- |
+| `origin/main` before work | `21c2483` (PR #2 merged 3 Nov). PRs #3, #4, #5 open; six October commits unmerged on `feat/hellodeploy-release-readiness` |
+| CI on main | Unit job green. **"Deploy and verify staging" failed on every main push since 2026-09-23** at "Check release inputs": the staging environment lacks `HELLODEPLOY_HOOK_URL` (OA-002) |
+| Migrations | Repo 55 → 57 after December work. Production 45 applied (latest `20261103000300`); staging 33 → 57 applied |
+| Production advisors (read-only) | Security: 15 RLS-no-policy (INFO), `handle_new_user` anon + authenticated SECURITY DEFINER (WARN), leaked-password protection off (WARN). These match the December audit. |
+| Production dependency audit | `npm audit --omit=dev`: 2 moderate (next 16.0.0–16.4.4, 7 advisories; semver via sharp). Not critical/high, so the CI gate passes. Tracked under HP-001. |
+
+### Integration gate (main + p2 + back-to-top, scratch worktree, CI placeholder env)
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | 443 packages |
+| `npm run typecheck`, `npm run lint` | pass |
+| `npm test` | 83 files, 1015 tests pass |
+| `npm run test:db` | exit 0, 23 PASS groups, all migrations |
+| `npm run build` | pass. The first attempts were stopped by Next's security-upgrade notice and a missing env; the third passed. |
+
+Merged: #3 → `3801643`, #4 → `22d56e3`, #5 → `31c08a0` (one e2e conflict, both tests kept).
+
+### October branch merge (`feat/dec-2026-roadmap`, `99a1fd1` and later)
+
+8 conflicting files were resolved (DECISION-LOG D-004). The merged tree exposed 7 failing tests: forms missing `requestId`, and a forged `type` in an account test. Both were fixed without weakening: the account test now asserts the forged field is refused. A later sweep found that the strict schemas refused the Turnstile field (D-008, fixed in `cf72676`).
+
+| Command (commit `cf72676`) | Result |
+| --- | --- |
+| typecheck / lint | pass, 0 errors |
+| `npm test` | 88 files, **1093 tests** pass |
+| `npm run test:db` | pass, including the new HP-039/041/042 groups |
+| `npm run build` | pass |
+
+### Hosted evidence on staging
+
+| Check | Method | Result |
+| --- | --- | --- |
+| Pending migrations | `npm run db:migrate` with staging env (count 33 checked first) | 22 applied, 0 errors. `npm run db:verify` ran clean. |
+| HP-039 | Migration `20261219000100` applied; security advisor re-run | Both SECURITY DEFINER warnings cleared. Remaining: 14 RLS-no-policy INFO (documented, HP-041). |
+| HP-039 sign-up | psql transaction: insert a synthetic `auth.users` row, read profile, `set local role anon`, call the function; the transaction rolled back | profile_created=1; anon: `permission denied for function handle_new_user` |
+| SECURITY DEFINER inventory | catalog query | 60 definer functions, all `search_path=""`; none executable by anon/authenticated after HP-039 |
+| HP-042 | Migration `20261219000200` applied; FK catalog query | 30 → 8 unindexed, exactly the accepted list |
+| HP-006 / HP-007 | `node scripts/probe-staging-concurrency.mjs` (synthetic user, deleted afterwards) | 12 concurrent same-key calls → 1 entry; mismatched payload → `REQUEST_ALREADY_USED`; 12 concurrent distinct writes → stored 777.00 = derived 777.00 = expected. Cleanup: 0 accounts left. |
+
+Probe limitation: the session pooler caps clients at 15, so the probe uses 12 sessions. A first run with 20 sessions lost 5 connections at the pooler, but the balance stayed consistent. This tests DB-level RPC concurrency, not the PostgREST/HTTP path, which stays in `test:integration` (OA-002).
+
+### Not run, and why
+
+`npm run test:integration`, `test:e2e:staging` and `test:performance:*` need the staging secret key and app URL (OA-002). `verify:restore` needs OA-003. Nothing ran against production except read-only catalog queries and advisors.
