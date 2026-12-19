@@ -2139,6 +2139,45 @@ try {
     console.log('PASS: platform usage totals the current month for the cost ceiling, service role only (HP-056)');
   }
   {
+    // HP-055: product metrics are aggregates of existing records, service role only.
+    const before = (await db.query('select public.product_metrics() as m')).rows[0].m;
+    const fresh = randomUUID(); // signed up today, one account, one real transaction
+    const idle = randomUUID(); // signed up today, account only
+    const kept = randomUUID(); // signed up 20 days ago, active on day 8
+    const lapsed = randomUUID(); // signed up 20 days ago, never came back
+    await db.query(
+      "insert into auth.users(id,email) values($1,'m1@example.test'),($2,'m2@example.test'),($3,'m3@example.test'),($4,'m4@example.test')",
+      [fresh, idle, kept, lapsed],
+    );
+    await db.query("update public.profiles set created_at = now() - interval '20 days' where id in ($1,$2)", [kept, lapsed]);
+    const acct = await scalar("select public.create_account($1,'M wallet','cash','asset','PHP',100)", [fresh]);
+    await scalar("select public.create_account($1,'M idle','cash','asset','PHP',0)", [idle]);
+    const keptAcct = await scalar("select public.create_account($1,'M kept','cash','asset','PHP',100)", [kept]);
+    await scalar("select public.create_transaction($1,'expense',10,'PHP',current_date,$2)", [fresh, acct]);
+    const tx = await scalar("select public.create_transaction($1,'expense',10,'PHP',current_date,$2)", [kept, keptAcct]);
+    await db.query("update public.transactions set created_at = now() - interval '12 days' where id = $1", [tx]);
+
+    const m = (await db.query('select public.product_metrics() as m')).rows[0].m;
+    const delta = (k) => Number(m[k]) - Number(before[k]);
+    assert.equal(delta('signups_30d'), 4);
+    assert.equal(delta('activated_account'), 3, 'lapsed never added an account');
+    assert.equal(delta('activated_transaction'), 2);
+    assert.equal(delta('d7_cohort'), 2);
+    assert.equal(delta('d7_retained'), 1, 'active on day 8 counts; never returning does not');
+    assert.equal(delta('active_30d'), 2);
+    assert.ok(m.median_hours_to_first !== null);
+    const text = JSON.stringify(m);
+    for (const leak of [fresh, kept, 'M wallet', 'example.test']) assert.ok(!text.includes(leak), 'no identifiers');
+
+    await db.exec('set role authenticated');
+    try {
+      await assert.rejects(db.query('select public.product_metrics()'), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log('PASS: product metrics aggregate existing records with defined denominators and no identifiers (HP-055)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (

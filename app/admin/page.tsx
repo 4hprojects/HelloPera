@@ -5,6 +5,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { requireAdmin } from '@/lib/auth/guards';
 import { getAdminOverview } from '@/services/admin.service';
 import { Unavailable } from '@/components/admin/unavailable';
+import { SectionCard } from '@/components/ui/card';
+import { getProductMetrics } from '@/services/product-metrics.service';
+import { metricLines } from '@/lib/analytics/product-metrics';
 
 export const metadata: Metadata = { title: 'Admin' };
 
@@ -17,7 +20,7 @@ export const metadata: Metadata = { title: 'Admin' };
  */
 export default async function AdminPage() {
   await requireAdmin();
-  const result = await getAdminOverview();
+  const [result, metrics] = await Promise.all([getAdminOverview(), getProductMetrics()]);
   if (result.state === 'unavailable') {
     return (
       <div className="mx-auto max-w-5xl">
@@ -108,6 +111,31 @@ export default async function AdminPage() {
           </Link>
         ))}
       </div>
+
+      <SectionCard title="Product metrics" className="mt-6">
+        <p className="hp-small mb-2 text-text-muted">
+          Counts from records HelloPera already keeps. No tracking, no individual users,
+          no amounts. Groups under five people show counts, not percentages.
+        </p>
+        {metrics ? (
+          <dl className="divide-y divide-border">
+            {metricLines(metrics).map((line) => (
+              <div
+                key={line.label}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 py-2"
+              >
+                <dt className="hp-small text-text">
+                  {line.label}
+                  <span className="block text-xs text-text-muted">{line.note}</span>
+                </dt>
+                <dd className="hp-small tabular-nums text-text">{line.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="hp-small text-text-muted">Metrics are unavailable right now.</p>
+        )}
+      </SectionCard>
     </div>
   );
 }
