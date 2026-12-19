@@ -21,3 +21,33 @@ describe('captchaFrom', () => {
     expect(captchaFrom(form('  '), true)).toEqual({ ok: false });
   });
 });
+
+describe('strict auth forms accept the Turnstile field', () => {
+  it('lets a real Turnstile submission through every protected form', async () => {
+    const { FORMS } = await import('@/schemas/forms');
+    const { isAllowedForm } = await import('@/lib/validation/form');
+    const cases = [
+      [FORMS.auth.loginWithEmail, { email: 'a@example.test', password: 'x' }],
+      [FORMS.auth.requestPasswordReset, { email: 'a@example.test' }],
+      [
+        FORMS.auth.registerWithEmail,
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'a@example.test',
+          password: 'x',
+          confirmPassword: 'x',
+        },
+      ],
+      [FORMS.account.deleteAccount, { password: 'x', confirmation: 'DELETE' }],
+    ] as const;
+    for (const [schema, fields] of cases) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.set(k, v);
+      form.set(CAPTCHA_FIELD, 'token-from-cloudflare');
+      expect(isAllowedForm(form, schema)).toBe(true);
+      form.set('role', 'admin');
+      expect(isAllowedForm(form, schema)).toBe(false);
+    }
+  });
+});

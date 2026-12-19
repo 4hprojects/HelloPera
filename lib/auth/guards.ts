@@ -15,14 +15,9 @@ import type { Profile } from '@/types/auth';
 
 export type AuthContext = { user: User; profile: Profile };
 export type AuthFailure =
-  | 'unauthenticated'
-  | 'missing_profile'
-  | 'suspended'
-  | 'disabled'
-  | 'unverified';
+  'unauthenticated' | 'missing_profile' | 'suspended' | 'disabled' | 'unverified';
 export type AuthResult =
-  | { ok: true; context: AuthContext }
-  | { ok: false; reason: AuthFailure };
+  { ok: true; context: AuthContext } | { ok: false; reason: AuthFailure };
 
 /** Shared authentication/account-state decision for pages, actions and APIs. */
 export async function getAuthResult(): Promise<AuthResult> {

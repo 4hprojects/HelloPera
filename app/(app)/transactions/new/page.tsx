@@ -9,17 +9,24 @@ import { NewTransactionForm } from './new-transaction-form';
 import { buttonClass } from '@/components/ui/button';
 import { randomUUID } from 'node:crypto';
 import { todayInTimezone } from '@/lib/finance/currency';
+import { duplicatePrefill, quickEntryDefaults } from '@/services/quick-entry.service';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata: Metadata = { title: 'Add transaction' };
 
 export default async function NewTransactionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; from?: string }>;
 }) {
   const { profile } = await requireUser();
   const [accounts, categories] = await Promise.all([listAccounts(), listCategories()]);
-  const { type } = await searchParams;
+  const { type, from } = await searchParams;
+  const [defaults, prefill] = await Promise.all([
+    quickEntryDefaults(new Set(accounts.map((a) => a.id))),
+    from && UUID.test(from) ? duplicatePrefill(from) : Promise.resolve(null),
+  ]);
 
   if (accounts.length === 0) {
     return (
@@ -40,7 +47,14 @@ export default async function NewTransactionPage({
 
   return (
     <div className="mx-auto max-w-lg">
-      <PageHeader title="Add transaction" />
+      <PageHeader
+        title={prefill ? 'Duplicate transaction' : 'Add transaction'}
+        description={
+          prefill
+            ? 'A copy of an earlier entry, dated today. Change anything before saving.'
+            : undefined
+        }
+      />
       <NewTransactionForm
         accounts={accounts.map((a) => ({
           id: a.id,
@@ -52,6 +66,8 @@ export default async function NewTransactionPage({
         defaultDate={todayInTimezone(profile.timezone)}
         initialType={type ?? 'expense'}
         requestId={randomUUID()}
+        defaults={defaults}
+        prefill={prefill}
       />
     </div>
   );

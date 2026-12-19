@@ -5,6 +5,8 @@ import transfersVsExpenses from '@/content/guides/transfers-vs-expenses';
 import organizeBills from '@/content/guides/organize-bills-and-due-dates';
 import moneyOwed from '@/content/guides/track-money-people-owe-you';
 import cashFlowForecast from '@/content/guides/cash-flow-forecast';
+import trackGcashAndMaya from '@/content/guides/track-gcash-and-maya';
+import trackUtang from '@/content/guides/track-utang';
 
 /**
  * The guide registry — PHASE-10 §41, §71, criterion 5.
@@ -32,6 +34,8 @@ const ALL: Article[] = [
   organizeBills,
   moneyOwed,
   cashFlowForecast,
+  trackGcashAndMaya,
+  trackUtang,
 ];
 
 /**

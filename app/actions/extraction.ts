@@ -7,7 +7,7 @@ import { log } from '@/lib/log';
 import type { ActionState } from '@/app/actions/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { OcrError, runExtraction } from '@/services/ocr.service';
-import { UsageLimitError } from '@/services/usage.service';
+import { PlatformCeilingError, UsageLimitError } from '@/services/usage.service';
 import { createTransaction, TransactionError } from '@/services/transaction.service';
 import {
   createBill,
@@ -21,12 +21,16 @@ import { z } from 'zod';
 import { isoDate, positiveAmount } from '@/schemas/primitives';
 import { isFlagEnabled } from '@/services/plan.service';
 import { assertWritesEnabled, WritesDisabledError } from '@/lib/ops/kill-switches';
+import { formRejected, REJECTED_FORM } from '@/lib/validation/form';
+import { FORMS } from '@/schemas/forms';
 import { enforceRateLimit, RateLimitError } from '@/services/rate-limit.service';
 
 export async function runExtractionAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.extraction.runExtraction, 'runExtractionAction'))
+    return { error: REJECTED_FORM };
   const { user, profile } = await requireUser();
   const documentId = String(formData.get('documentId') ?? '');
   if (!documentId) return { error: 'No document selected.' };
@@ -50,6 +54,8 @@ export async function runExtractionAction(
           `You can still add this transaction manually.`,
       };
     }
+    if (error instanceof PlatformCeilingError) return { error: error.message };
+    if (error instanceof RateLimitError) return { error: error.userMessage };
     if (error instanceof OcrError) return { error: error.message };
     log.error('extraction action failed', { document_id: documentId });
     return { error: 'We could not read that document.' };
@@ -66,6 +72,10 @@ export async function runExtractionAction(
 }
 
 export async function discardExtractionAction(formData: FormData): Promise<void> {
+  if (
+    formRejected(formData, FORMS.extraction.discardExtraction, 'discardExtractionAction')
+  )
+    return;
   const { user } = await requireUser();
   const extractionId = String(formData.get('extractionId') ?? '');
   const documentId = String(formData.get('documentId') ?? '');
@@ -134,6 +144,8 @@ export async function confirmDraftsAction(
   _prev: DraftsState,
   formData: FormData,
 ): Promise<DraftsState> {
+  if (formRejected(formData, FORMS.extraction.confirmDrafts, 'confirmDraftsAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
 
   if (!(await isFlagEnabled('ocr_enabled'))) {

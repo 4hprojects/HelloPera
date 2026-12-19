@@ -704,6 +704,60 @@ Operational tables: no browser access; admin reads through server actions.
 
 ---
 
+## Server-only tables (HP-041, 19 December 2026)
+
+These tables have RLS enabled and **no policy on purpose**. With no policy, PostgreSQL returns no rows to `anon` and `authenticated` and refuses their writes. Only the service-role client (`createAdminClient`, which bypasses RLS) and SECURITY DEFINER functions reach them. The Supabase advisor reports each one as `rls_enabled_no_policy` (INFO). That finding is expected. **Do not add a permissive policy to silence it.**
+
+| Table | Purpose | Reached by | Browser access |
+| --- | --- | --- | --- |
+| `admin_support_notes` | Staff notes on a user | `services/admin.service.ts` | none |
+| `ai_usage_logs` | Per-request AI token/cost log | `ai-assistant.service`, `admin.service` | none |
+| `billing_customers` | Provider customer ids | `billing-webhook.service` | none |
+| `deletion_challenges` | One-time Google re-auth tokens for account deletion (hashed) | `app/actions/account.ts`, `app/auth/callback/route.ts` | none |
+| `entitlement_overrides` | Staff-granted plan overrides | `plan.service`, `admin.service` | none |
+| `feature_flags` | Kill switches and provider gates | `plan.service`, `system-health.service`, `/api/health/ready`, admin services | none |
+| `financial_write_requests` | Idempotency keys for ledger writes | SECURITY DEFINER RPCs only | none |
+| `job_runs` | Scheduler run log | `begin_job`/`finish_job`, `admin.service` | none |
+| `payment_requests` | Billing provider requests (no provider enabled) | SECURITY DEFINER / future billing adapter | none |
+| `push_subscriptions` | Web push endpoints and keys | `push.service`, `push-delivery.service` | none |
+| `rate_limits` | Rate-limit counters | `check_rate_limit` RPC | none |
+| `schema_migrations` | Migration runner ledger | `scripts/db.mjs` (direct DB connection) | none |
+| `subscription_events` | Billing webhook event log | `billing-webhook.service`, `admin-monetization.service` | none |
+| `usage_adjustments` | Staff usage corrections | SECURITY DEFINER RPCs | none |
+
+`scripts/test-database.mjs` pins this list. A new public table with RLS and no policy fails the suite until it is added here, so every deny-by-default table is a recorded decision. Production also reports `hellopera.schema_migrations` (a runner ledger outside the exposed schema), which is server-only too.
+
+## Statement reconciliation (HP-046, 19 December 2026)
+
+`account_reconciliations` holds one row per comparison of an account with a statement. Writes go only through two SECURITY DEFINER RPCs called with the service role. Owners can read their own rows (RLS `select own`). The table carries the deletion guard and the ledger-freeze trigger, and it is part of the export.
+
+| Column | Meaning |
+| --- | --- |
+| `statement_date`, `statement_balance` | What the bank, e-wallet or card statement says. For a liability, the amount owed. |
+| `ledger_balance` | `derive_account_balance_as_of(account, statement_date)`: confirmed entries dated on or before the statement date |
+| `difference` | `statement_balance - ledger_balance` |
+| `status` | `matched` (difference 0), `unreconciled` (recorded, nothing changed) or `adjusted` (one adjustment entry posted) |
+| `adjustment_transaction_id` | The single `adjustment` transaction (direction increase/decrease, never income or expense) |
+| `request_id` | Unique per user. A replay returns the first result; a different payload under the same id is refused. |
+| `voided_at`, `void_reason` | An undo. `void_reconciliation` voids the adjustment through `void_transaction`. |
+
+- `reconcile_account(user, request_id, account, statement_date, statement_balance, adjust, note)` checks ownership, archive state and currency through `assert_account_access`, and locks the account row. An adjustment requires a reason. The function audits `account_reconciled`.
+- `void_reconciliation(user, id, reason)` requires a reason and audits `account_reconciliation_voided`.
+- An opening balance is dated the day the account was created, so a statement from an earlier date compares against the entries that existed then.
+- The DB suite checks that `derive_account_balance_as_of(…, '9999-12-31')` equals `derive_account_balance`, so the two copies of the balance matrix cannot drift.
+
+## Budgets (HP-048)
+
+`budgets` holds one planned monthly amount per category and currency, effective from `effective_month` (always the 1st) until a later row for the same category replaces it. A null `amount` stops the budget from that month. Nothing stores the actual spend: the app recomputes it from `read_analytics_snapshot` with the analytics rules. It counts confirmed expenses net of refunds, with each refund attributed to the original purchase's category. Transfers (loan principal included), adjustments and opening balances are excluded. Unspent money never rolls over (D-010).
+
+Writes go only through `set_budget(user, category, currency, month, amount)`, which is service-role only. It accepts only active categories that are system or the caller's own, of type `expense` or `both`, with an amount above zero to two decimals. RLS allows the owner to read their own rows. Deletion and freeze triggers apply. The `budgets_enabled` flag hides the page and menu entry.
+
+## Savings goals (HP-049)
+
+`savings_goals` sets a target, and optionally a date, for money kept in one asset account. `goal_allocations` is an append-only list of earmarks against it. A negative amount is a release. Progress is the sum of a goal's allocations. Allocating posts no transaction and moves no money, so balances, net worth and cash flow never change. That is how goals avoid double counting.
+
+`allocate_to_goal` locks the account row. It refuses an allocation larger than the account balance minus everything already earmarked there for active goals (`GOAL_EXCEEDS_AVAILABLE`), and any release larger than the goal holds (`GOAL_WITHDRAW_EXCEEDS_SAVED`). Spending can later push the balance below the earmarks. The ledger allows it, and the Goals page shows the account as short. Archiving a goal releases its earmarks. Every write is a service-role RPC with a request id. RLS allows the owner to read their own rows. Deletion and freeze triggers apply. The export includes `budgets`, `savings_goals` and `goal_allocations`. The `savings_goals_enabled` flag hides the page.
+
 ## Creation Order
 
 ```text

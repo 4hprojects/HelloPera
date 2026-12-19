@@ -181,7 +181,7 @@ the app:
 
 | Constraint         | Value | Consequence                                   |
 | ------------------ | ----- | --------------------------------------------- |
-| Request body limit | 10 MB | Upload limits are 8 MB (Phase 04)             |
+| Request body limit | 10 MB | Uploads bypass it: signed upload straight to Storage; images ≤ 25 MiB, PDFs ≤ 20 MiB |
 | Request timeout    | 60 s  | OCR is asynchronous (Phase 05)                |
 | Scheduled jobs     | none  | Scheduling uses Supabase `pg_cron` (Phase 07) |
 

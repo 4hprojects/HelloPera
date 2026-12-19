@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth/guards';
 import { log } from '@/lib/log';
@@ -31,6 +31,8 @@ import {
   voidTransaction,
 } from '@/services/transaction.service';
 import type { ActionState } from '@/app/actions/auth';
+import { formRejected, REJECTED_FORM } from '@/lib/validation/form';
+import { FORMS } from '@/schemas/forms';
 
 function fieldErrorsFrom(error: {
   issues: Array<{ path: PropertyKey[]; message: string }>;
@@ -64,6 +66,8 @@ export async function createAccountAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.createAccount, 'createAccountAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
 
   // PHASE-14 §23 — the ledger freeze, enforced where the write happens rather
@@ -121,6 +125,8 @@ export async function createAccountAction(
 }
 
 export async function archiveAccountAction(formData: FormData): Promise<void> {
+  if (formRejected(formData, FORMS.finance.archiveAccount, 'archiveAccountAction'))
+    return;
   const { user } = await requireUser();
 
   // PHASE-14 §23. This action returns void, so there is no error object to
@@ -133,7 +139,8 @@ export async function archiveAccountAction(formData: FormData): Promise<void> {
   const archived = String(formData.get('archived') ?? '') === 'true';
   if (!id) return;
 
-  await archiveAccount(user.id, id, archived);
+  // Another user's id matches no row: answer as not found, never success.
+  if (!(await archiveAccount(user.id, id, archived))) notFound();
   revalidatePath('/accounts');
   revalidatePath('/dashboard');
   revalidatePath('/analytics');
@@ -143,6 +150,8 @@ export async function createTransactionAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.createTransaction, 'createTransactionAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
 
   // PHASE-14 §23 — the ledger freeze, enforced where the write happens rather
@@ -188,8 +197,9 @@ export async function createTransactionAction(
   const parsed = createTransactionSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fieldErrorsFrom(parsed.error) };
 
+  let createdId: string;
   try {
-    await createTransaction(user.id, parsed.data);
+    createdId = await createTransaction(user.id, parsed.data);
   } catch (error) {
     if (error instanceof TransactionError) return { error: error.message };
     log.error('transaction create failed', {
@@ -202,13 +212,16 @@ export async function createTransactionAction(
   revalidatePath('/accounts');
   revalidatePath('/dashboard');
   revalidatePath('/analytics');
-  redirect(`/transactions?created=1&type=${parsed.data.type}`);
+  // HP-047: the id lets the confirmation offer an immediate undo (a void).
+  redirect(`/transactions?created=1&type=${parsed.data.type}&id=${createdId}`);
 }
 
 export async function voidTransactionAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.voidTransaction, 'voidTransactionAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
 
   // PHASE-14 §23 — the ledger freeze, enforced where the write happens rather
@@ -252,6 +265,8 @@ export async function deleteAccountAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.deleteAccount, 'deleteAccountAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
   try {
     await assertWritesEnabled();
@@ -286,6 +301,8 @@ export async function updateAccountAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.updateAccount, 'updateAccountAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
   try {
     await assertWritesEnabled();
@@ -340,6 +357,8 @@ export async function updateTransactionAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  if (formRejected(formData, FORMS.finance.updateTransaction, 'updateTransactionAction'))
+    return { error: REJECTED_FORM };
   const { user } = await requireUser();
   try {
     await assertWritesEnabled();

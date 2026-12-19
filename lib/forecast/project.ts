@@ -100,6 +100,7 @@ export function projectBalance(params: {
   let totalInflows = zero(currency);
   let totalOutflows = zero(currency);
   let shortfall: Shortfall | null = null;
+  let lowest = { date: today, balance: openingBalance };
 
   const days = daysBetween(today, end);
   for (let i = 0; i <= days; i += 1) {
@@ -140,6 +141,8 @@ export function projectBalance(params: {
       };
     }
 
+    if (closing.minor < lowest.balance.minor) lowest = { date, balance: closing };
+
     running = closing;
   }
 
@@ -152,6 +155,7 @@ export function projectBalance(params: {
     totalOutflows,
     points,
     shortfall,
+    lowest,
     timeline: events,
   };
 }
@@ -191,7 +195,7 @@ export function projectDashboardBalance(params: {
     status?: string;
     includeInForecast?: boolean;
   }>;
-}): { opening: Money; closing: Money } | null {
+}): { opening: Money; closing: Money; lowest: { date: string; balance: Money } } | null {
   const { today, currency } = params;
   const liquid = params.accounts.filter(
     (account) =>
@@ -257,7 +261,7 @@ export function projectDashboardBalance(params: {
     events,
   });
 
-  return { opening, closing: projection.closingBalance };
+  return { opening, closing: projection.closingBalance, lowest: projection.lowest };
 }
 
 /** §44 — what weight an event's source earns it. */

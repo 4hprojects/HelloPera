@@ -217,3 +217,98 @@ Environment: disposable Supabase project `ebtkpymtrouewzwxmqje` (staging; produc
 - **Defect found only on the hosted database and fixed:** the six `*_exact` views created by `20261004000100` inherited Supabase's default grants, giving `authenticated` INSERT/UPDATE/DELETE/TRUNCATE (base tables remained read-only, so no write path was demonstrated). Fixed by forward migration `20261004000500_exact_views_read_only.sql`; applied to staging; browser roles now hold zero write privileges on public tables/views. The isolated database test bootstrap now mirrors Supabase default privileges and asserts this, and was confirmed to fail before the fix.
 - New service-only functions (`admin_apply_change`, `admin_overview_counts`, idempotent creators, `assert_financial_writes_enabled`, `run_recurring_generation`) are not executable by `anon` or `authenticated`; `read_analytics_snapshot` and `list_payment_candidates` are executable by `authenticated` only.
 - Local: typecheck, lint, 831 unit tests, 13 isolated DB test blocks pass.
+
+<a id="december-2026"></a>
+
+## December 2026 implementation evidence
+
+Executor: Claude Code under `AGENT-INSTRUCTIONS.md`. Local runtime: Node 22.23.1 (nvm). The local `.env` targets **production**, so no local command wrote to it. Hosted writes went only to `hellopera-staging` (ref ending `mqje`), through a scratch env file. Each run first checked the connection user's ref and the applied-migration count. No secret, URL or user record appears here.
+
+### Baseline (19 Dec)
+
+| Item | Result |
+| --- | --- |
+| `origin/main` before work | `21c2483` (PR #2 merged 3 Nov). PRs #3, #4, #5 open; six October commits unmerged on `feat/hellodeploy-release-readiness` |
+| CI on main | Unit job green. **"Deploy and verify staging" failed on every main push since 2026-09-23** at "Check release inputs": the staging environment lacks `HELLODEPLOY_HOOK_URL` (OA-002) |
+| Migrations | Repo 55 → 57 after December work. Production 45 applied (latest `20261103000300`); staging 33 → 57 applied |
+| Production advisors (read-only) | Security: 15 RLS-no-policy (INFO), `handle_new_user` anon + authenticated SECURITY DEFINER (WARN), leaked-password protection off (WARN). These match the December audit. |
+| Production dependency audit | `npm audit --omit=dev`: 2 moderate (next 16.0.0–16.4.4, 7 advisories; semver via sharp). Not critical/high, so the CI gate passes. Tracked under HP-001. |
+
+### Integration gate (main + p2 + back-to-top, scratch worktree, CI placeholder env)
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | 443 packages |
+| `npm run typecheck`, `npm run lint` | pass |
+| `npm test` | 83 files, 1015 tests pass |
+| `npm run test:db` | exit 0, 23 PASS groups, all migrations |
+| `npm run build` | pass. The first attempts were stopped by Next's security-upgrade notice and a missing env; the third passed. |
+
+Merged: #3 → `3801643`, #4 → `22d56e3`, #5 → `31c08a0` (one e2e conflict, both tests kept).
+
+### October branch merge (`feat/dec-2026-roadmap`, `99a1fd1` and later)
+
+8 conflicting files were resolved (DECISION-LOG D-004). The merged tree exposed 7 failing tests: forms missing `requestId`, and a forged `type` in an account test. Both were fixed without weakening: the account test now asserts the forged field is refused. A later sweep found that the strict schemas refused the Turnstile field (D-008, fixed in `cf72676`).
+
+| Command (commit `cf72676`) | Result |
+| --- | --- |
+| typecheck / lint | pass, 0 errors |
+| `npm test` | 88 files, **1093 tests** pass |
+| `npm run test:db` | pass, including the new HP-039/041/042 groups |
+| `npm run build` | pass |
+
+### Hosted evidence on staging
+
+| Check | Method | Result |
+| --- | --- | --- |
+| Pending migrations | `npm run db:migrate` with staging env (count 33 checked first) | 22 applied, 0 errors. `npm run db:verify` ran clean. |
+| HP-039 | Migration `20261219000100` applied; security advisor re-run | Both SECURITY DEFINER warnings cleared. Remaining: 14 RLS-no-policy INFO (documented, HP-041). |
+| HP-039 sign-up | psql transaction: insert a synthetic `auth.users` row, read profile, `set local role anon`, call the function; the transaction rolled back | profile_created=1; anon: `permission denied for function handle_new_user` |
+| SECURITY DEFINER inventory | catalog query | 60 definer functions, all `search_path=""`; none executable by anon/authenticated after HP-039 |
+| HP-042 | Migration `20261219000200` applied; FK catalog query | 30 → 8 unindexed, exactly the accepted list |
+| HP-006 / HP-007 | `node scripts/probe-staging-concurrency.mjs` (synthetic user, deleted afterwards) | 12 concurrent same-key calls → 1 entry; mismatched payload → `REQUEST_ALREADY_USED`; 12 concurrent distinct writes → stored 777.00 = derived 777.00 = expected. Cleanup: 0 accounts left. |
+
+Probe limitation: the session pooler caps clients at 15, so the probe uses 12 sessions. A first run with 20 sessions lost 5 connections at the pooler, but the balance stayed consistent. This tests DB-level RPC concurrency, not the PostgREST/HTTP path, which stays in `test:integration` (OA-002).
+
+### Not run, and why
+
+`npm run test:integration`, `test:e2e:staging` and `test:performance:*` need the staging secret key and app URL (OA-002). `verify:restore` needs OA-003. Nothing ran against production except read-only catalog queries and advisors.
+
+### Product, operations and privacy (19–20 Dec)
+
+Branch `feat/dec-2026-roadmap`, head `f31835e`. Local gates on each commit: typecheck, lint, `npm test` (now 101 files / 1,172 tests), `npm run test:db` (exit 0, new groups HP-048, HP-049, HP-055, HP-056), and `npm run build`. `npm run test:e2e` passed 21 of 21 after HP-054.
+
+**Live UI checks.** These ran on local `next dev` from a scratch worktree, pointed at **staging** with the publishable key only, signed in as one synthetic user (`qa-hp053@example.test`, seeded by SQL with made-up data). Without the secret key (OA-002), saving from the UI and the flag reads could not run. Flag-gated pages were therefore exercised with the flag check stubbed in the scratch worktree only; the stub was reverted and never committed. With the real check, `/budgets` returned 404, which confirms it fails closed.
+
+| Item | Check | Result |
+| --- | --- | --- |
+| HP-053 privacy mode | Playwright over dashboard, accounts, forecast, transactions | 93 figures shown; 0 left after the toggle; the toggle sets aria-pressed; chart ticks masked |
+| HP-052 templates | 390 px, BNPL / SSS loan / utang | type, nature, name and lender filled; the liability label follows the choice |
+| Phone top bar | Element boxes at 360 px | fits with 14 px spare; the search box no longer overlaps the toggle |
+| HP-048 budgets | Seeded `set_budget` rows | Food 1,850.40 + 245.00 = 2,095.40 against 1,500.00 → over by 595.40; total left 3,404.60 |
+| HP-049 goals | Seeded goals and allocations | free 31,250.75 = 81,250.75 − 50,000.00; 14,000.00 a month over 5 months; the allocation posted no transaction |
+| HP-050 dashboard | Card text | liquid 86,205.75 (81,250.75 + 4,955.00); projected 98,085.20; as-of line with Asia/Manila |
+| HP-051 forecast | With and without `?income=0` | 98,085.20 vs 83,085.20, lowest 2026-12-25; calendar has 31 cells, screen-reader text lists the 22 Dec inflow and the 25 Dec outflow |
+| HP-047 quick entry | Playwright | defaults GCash for expense, BPI for income, BPI→GCash for transfer; Food chip; Duplicate prefills 245.00 Jollibee GCash Food |
+
+**Staging migrations.** `20261220000100` budgets, `000200` savings goals, `000300` platform usage and `000400` product metrics were applied one at a time after the ref and count checks: 59 → 63, all OK. Advisors re-run afterwards (security and performance): no new findings. The 14 documented server-only RLS INFO notices remain, plus leaked-password protection (OA-001) and the 8 accepted unindexed foreign keys.
+
+**Defects found and fixed this pass.**
+- The phone top-bar search overlapped the privacy toggle.
+- The balance label for "Other" accounts ignored the liability choice.
+- The OCR client had no explicit timeout (SDK default of about 10 minutes).
+- The assistant lost its timeout when constructed with a key.
+- OCR output truncated at `max_tokens` could become a partial draft.
+- The privacy page claimed admins cannot see balances, but the integrity check shows them for drifting accounts.
+- The privacy page omitted processors and the storage region.
+
+**Not run.** Hosted HTTP-path tests, saving from the UI, and the 10-second entry benchmark with real people. These need OA-002 and OA-008.
+
+### Dependency and action-test pass (20 Dec)
+
+| Check | Result |
+| --- | --- |
+| `npm audit` (full, dev included) before | 10: 2 critical (vite 8.3.0–8.3.6 dev-server RCE; cross-spawn 7.0.0–7.1.0 Windows injection) and 8 moderate (minimatch, semver, typescript-eslint) |
+| `npm audit fix` (no `--force`) | Lockfile only: vite 8.4.4, cross-spawn 7.1.2, typescript-eslint 8.76.0. Both full and `--omit=dev` audits: 0 vulnerabilities |
+| Gates after | typecheck and lint clean; `npm test` 103 files / 1,196 tests; `npm run test:db` exit 0; build OK |
+| HP-037 | New `app/actions/budgets.test.ts` (8 cases) and `goals.test.ts` (16 cases). They cover the form allow-list, flag-off, frozen ledger, field errors, the signed-in user id passed through, service refusals shown as written, and unexpected errors hidden and logged by message only |

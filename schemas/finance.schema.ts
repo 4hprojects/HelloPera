@@ -307,3 +307,67 @@ export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type TransactionFilter = z.infer<typeof transactionFilterSchema>;
+
+/** HP-046: compare an account with a statement. */
+export const reconcileAccountSchema = z
+  .object({
+    requestId: z.string().uuid('Reload this page before saving.'),
+    accountId: z.string().uuid(),
+    statementDate: isoDate,
+    statementBalance: signedAmount,
+    adjust: z.boolean(),
+    note: z
+      .string()
+      .trim()
+      .max(500, 'Keep the reason under 500 characters.')
+      .optional()
+      .or(z.literal('')),
+  })
+  .superRefine((data, ctx) => {
+    if (data.adjust && !data.note) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['note'],
+        message: 'Say why the statement and HelloPera differ before adjusting.',
+      });
+    }
+  });
+
+export const voidReconciliationSchema = z.object({
+  id: z.string().uuid(),
+  accountId: z.string().uuid(),
+  reason: z.string().trim().min(1, 'Give a reason for undoing it.').max(500),
+});
+
+/** HP-048: plan one category from one month on. A blank amount stops the budget. */
+export const setBudgetSchema = z.object({
+  categoryId: z.string().uuid('Choose a category.'),
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.')
+    .transform((m) => `${m}-01`),
+  amount: z.preprocess(blankToUndefined, positiveAmount.optional()),
+  currencyCode,
+});
+
+/** HP-049 savings goals. */
+export const createGoalSchema = z.object({
+  requestId: z.string().uuid('Reload this page before saving.'),
+  accountId: z.string().uuid('Choose the account where you keep this money.'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name the goal.')
+    .max(80, 'Keep the name under 80 characters.'),
+  target: positiveAmount,
+  targetDate: z.preprocess(blankToUndefined, isoDate.optional()),
+});
+
+export const allocateGoalSchema = z.object({
+  requestId: z.string().uuid('Reload this page before saving.'),
+  goalId: z.string().uuid(),
+  amount: positiveAmount,
+  direction: z.enum(['add', 'withdraw']),
+});
+
+export const archiveGoalSchema = z.object({ goalId: z.string().uuid() });

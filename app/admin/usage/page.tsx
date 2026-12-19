@@ -4,6 +4,13 @@ import { SectionCard } from '@/components/ui/card';
 import { requireAdmin } from '@/lib/auth/guards';
 import { getMonetizationOverview } from '@/services/admin-monetization.service';
 import { currentPeriod } from '@/lib/monetization/periods';
+import { platformCeilingStatus } from '@/services/usage.service';
+import { CEILING_ENV } from '@/lib/monetization/platform';
+
+const CEILING_LABEL = {
+  ocr_jobs: 'Document reading (OCR)',
+  ai_queries: 'Assistant questions',
+} as const;
 
 export const metadata: Metadata = { title: 'Usage · Admin' };
 
@@ -21,7 +28,10 @@ export default async function AdminUsagePage() {
   // The platform's own month. Per-user periods are in the user's timezone
   // (Phase 09 §16); this is an operator's view, so it uses one clock.
   const period = currentPeriod('Asia/Manila');
-  const overview = await getMonetizationOverview(period.start);
+  const [overview, ceilings] = await Promise.all([
+    getMonetizationOverview(period.start),
+    platformCeilingStatus(),
+  ]);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -48,6 +58,36 @@ export default async function AdminUsagePage() {
             ))}
           </ul>
         )}
+      </SectionCard>
+
+      <SectionCard title="Platform ceilings" className="mt-4">
+        <p className="hp-small mb-2 text-text-muted">
+          A monthly cap on paid provider calls across all users, so the bill cannot grow
+          past what was approved. At the cap the feature pauses for everyone until next
+          month; manual entry keeps working. Set it with the environment variable shown.
+        </p>
+        <ul className="divide-y divide-border">
+          {ceilings.map((c) => (
+            <li
+              key={c.feature}
+              className="flex items-baseline justify-between gap-3 py-2"
+            >
+              <span className="hp-small min-w-0 text-text-muted">
+                {CEILING_LABEL[c.feature]}{' '}
+                <code className="text-xs">{CEILING_ENV[c.feature]}</code>
+              </span>
+              <span
+                className={`hp-small shrink-0 tabular-nums ${
+                  c.used === null || c.used >= c.ceiling
+                    ? 'text-danger-text'
+                    : 'text-text'
+                }`}
+              >
+                {c.used === null ? 'unreadable (paused)' : `${c.used} of ${c.ceiling}`}
+              </span>
+            </li>
+          ))}
+        </ul>
       </SectionCard>
 
       <p className="hp-small mt-4 text-text-muted">

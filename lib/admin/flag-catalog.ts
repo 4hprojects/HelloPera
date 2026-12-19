@@ -42,6 +42,20 @@ export const FLAG_GROUP_TITLES: Record<FlagGroup, string> = {
 export const FLAG_GROUP_ORDER: readonly FlagGroup[] = ['money', 'features', 'safety'];
 
 const CATALOG: Record<string, FlagInfo> = {
+  savings_goals_enabled: {
+    title: 'Savings goals',
+    description:
+      'Show the Goals page and menu entry, where people set money aside for a target. Turning it off hides them; goals and their set-aside amounts are kept.',
+    group: 'features',
+    connected: true,
+  },
+  budgets_enabled: {
+    title: 'Budgets',
+    description:
+      'Show the Budgets page and menu entry, where people plan monthly spending per category. Turning it off hides them; saved budgets are kept.',
+    group: 'features',
+    connected: true,
+  },
   ads_enabled_global: {
     title: 'Advertising',
     description:

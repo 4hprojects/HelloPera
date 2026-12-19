@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
 import { requireAdmin } from '@/lib/auth/guards';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { log } from '@/lib/log';
@@ -36,6 +37,18 @@ export class AdminActionError extends Error {
   ) {
     super(message);
     this.name = 'AdminActionError';
+  }
+}
+
+/**
+ * HP-026 — an unexpected database failure. Nothing was changed (the change and
+ * its audit row share one transaction); `reference` matches the log line so
+ * an operator can find it without copying any user data.
+ */
+export class AdminChangeFailedError extends Error {
+  constructor(readonly reference: string) {
+    super(`That did not work. Nothing was changed. Reference: ${reference}.`);
+    this.name = 'AdminChangeFailedError';
   }
 }
 
@@ -116,6 +129,8 @@ export async function adminAction(
   const reason = validateReason(params.reason);
   params.precheck?.(context);
 
+  // HP-026: one id ties the audit row to every log line about this change.
+  const correlationId = randomUUID();
   const { data, error } = await createAdminClient().rpc('admin_apply_change', {
     p_actor: context.user.id,
     p_event: params.event,
@@ -124,7 +139,7 @@ export async function adminAction(
     p_entity: params.entityId || null,
     p_reason: reason,
     p_args: params.args ?? {},
-    p_metadata: params.metadata ?? {},
+    p_metadata: { ...(params.metadata ?? {}), correlation_id: correlationId },
   });
 
   if (error) {
@@ -132,10 +147,20 @@ export async function adminAction(
       error.message.includes(key),
     );
     if (refusal) throw new AdminActionError(refusal[1][0], refusal[1][1]);
-    throw new Error(`Admin change failed: ${error.code}`);
+    log.error('admin change failed', {
+      event: params.event,
+      actor: context.user.id,
+      code: error.code,
+      correlationId,
+    });
+    throw new AdminChangeFailedError(correlationId.slice(0, 8));
   }
 
-  log.info('admin action', { event: params.event, actor: context.user.id });
+  log.info('admin action', {
+    event: params.event,
+    actor: context.user.id,
+    correlationId,
+  });
   return (data ?? {}) as Record<string, unknown>;
 }
 

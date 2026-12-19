@@ -98,6 +98,11 @@ export default async function DashboardPage({
       ) : (
         <>
           <FinancialOverview slice={primary} others={data.others} />
+          {/* HP-050 — every figure on this page is as of the user's own today. */}
+          <p className="hp-small -mt-2 text-text-muted">
+            As of {data.today} in your time zone ({profile.timezone}). Balances include
+            every confirmed entry; nothing is estimated except the 30-day projection.
+          </p>
 
           <OverdueBills items={data.overdueBills} metrics={primary.bills} />
 
@@ -110,6 +115,8 @@ export default async function DashboardPage({
             <ForecastCard
               opening={data.projected.opening}
               closing={data.projected.closing}
+              lowest={data.projected.lowest}
+              today={data.today}
             />
           ) : null}
 

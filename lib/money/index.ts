@@ -210,6 +210,23 @@ const SYMBOLS: Record<string, string> = {
  * Always renders the currency, because HelloPera shows per-currency totals and
  * an unlabelled figure is ambiguous the moment a second currency exists.
  */
+/** The display symbol for a currency, or the code followed by a space. */
+export function currencySymbol(currency: string): string {
+  return SYMBOLS[currency] ?? `${currency} `;
+}
+
+/**
+ * HP-053 privacy mode: a figure with its digits hidden. The currency stays so
+ * the reader still knows what kind of number sits there; the length is fixed
+ * so the mask does not leak the magnitude.
+ */
+export function maskMoney(value: Money): string {
+  return `${currencySymbol(value.currency)}•••••`;
+}
+
+/** Spoken in place of a hidden figure. */
+export const MASKED_MONEY_LABEL = 'Amount hidden';
+
 export function formatMoney(
   value: Money,
   options: { showSign?: boolean; locale?: string } = {},

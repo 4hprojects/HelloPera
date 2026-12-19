@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { log } from '@/lib/log';
 import {
+  clientIpFrom,
   POLICIES,
   rateLimitKey,
   retryAfterLabel,
@@ -21,11 +22,14 @@ import {
 
 export class RateLimitError extends Error {
   readonly retryAfterSeconds: number;
+  /** The limiter could not be checked and the action fails closed. */
+  readonly unavailable: boolean;
 
-  constructor(retryAfterSeconds: number) {
-    super('Rate limit exceeded');
+  constructor(retryAfterSeconds: number, unavailable = false) {
+    super(unavailable ? 'Rate limiter unavailable' : 'Rate limit exceeded');
     this.name = 'RateLimitError';
     this.retryAfterSeconds = retryAfterSeconds;
+    this.unavailable = unavailable;
   }
 
   /**
@@ -36,6 +40,9 @@ export class RateLimitError extends Error {
    * attacker and useless to the person who mistyped.
    */
   get userMessage(): string {
+    if (this.unavailable) {
+      return 'This is briefly unavailable. Please try again in a minute.';
+    }
     return `Too many attempts. Please try again ${retryAfterLabel(this.retryAfterSeconds)}.`;
   }
 }
@@ -44,24 +51,37 @@ export class RateLimitError extends Error {
  * §40 — the caller's IP, for limits not keyed to an identifier.
  *
  * Behind HelloDeploy's nginx the socket address is the proxy, so the forwarded
- * header is the only source. It is spoofable in principle; it is used here for
- * abuse dampening rather than authorisation, which is the appropriate weight
- * to put on it.
+ * header is the only source. Which entry to believe depends on the proxies in
+ * front of the app, so it is configured, most specific first:
  *
- * Behind Cloudflare, `CF-Connecting-IP` is the real visitor and the first
- * `X-Forwarded-For` entry may be client-supplied. It is preferred when present.
- * It is only trustworthy if the origin is reachable through Cloudflare alone;
- * otherwise a direct caller can set it, which is the same weight as the above.
- *
- * HP-015. `TRUSTED_CLIENT_IP_HEADER` names the one header to trust, for a
- * deployment whose origin is locked so only that proxy can reach it
- * (`docs/DEPLOYMENT.md`). The fallback chain is then skipped, so a header the
- * proxy does not set cannot be supplied instead. Unset, the chain below stays.
+ * 1. `TRUSTED_CLIENT_IP_HEADER` (HP-015) names the one header to trust, for a
+ *    deployment whose origin is locked so only that proxy can reach it
+ *    (`docs/DEPLOYMENT.md`). Nothing else is read, so a header the proxy does
+ *    not set cannot be supplied instead.
+ * 2. `TRUSTED_PROXY_COUNT` / `TRUST_CF_CONNECTING_IP` use the entry our own
+ *    proxies appended to `X-Forwarded-For`, never the leftmost one the client
+ *    controls (`clientIpFrom`).
+ * 3. Neither set: the legacy chain — `CF-Connecting-IP`, the first forwarded
+ *    hop, `X-Real-IP`. Spoofable by a caller that reaches the origin directly,
+ *    but it never collapses every Cloudflare visitor onto one edge address,
+ *    which a wrong proxy count would. It is abuse dampening, not
+ *    authorisation. DECISION-LOG D-004.
  */
 export async function clientIp(): Promise<string> {
   const h = await headers();
   const trusted = process.env.TRUSTED_CLIENT_IP_HEADER?.trim().toLowerCase();
   if (trusted) return h.get(trusted)?.split(',')[0]?.trim() || 'unknown';
+
+  const count = process.env.TRUSTED_PROXY_COUNT?.trim();
+  const cfFlag = process.env.TRUST_CF_CONNECTING_IP?.trim();
+  if (count || cfFlag) {
+    const trustedProxies = Number.parseInt(count || '1', 10);
+    return clientIpFrom(h, {
+      trustedProxies: Number.isInteger(trustedProxies) && trustedProxies >= 0 ? trustedProxies : 1,
+      trustCloudflare: cfFlag === 'true',
+    });
+  }
+
   const cf = h.get('cf-connecting-ip');
   if (cf) return cf.trim();
   const forwarded = h.get('x-forwarded-for');
@@ -72,10 +92,12 @@ export async function clientIp(): Promise<string> {
 /**
  * Record an attempt and throw if it is over the limit.
  *
- * **Fails open.** If the limiter itself is unavailable, sign-in keeps working:
- * a database hiccup must not lock every user out of their own finances. The
- * failure is logged loudly, because a silently disabled rate limiter is worth
- * knowing about.
+ * **Fails open by default.** If the limiter itself is unavailable, sign-in
+ * keeps working: a database hiccup must not lock every user out of their own
+ * finances. The failure is logged loudly, because a silently disabled rate
+ * limiter is worth knowing about.
+ *
+ * Policies marked `failClosed` (the paid-API actions) refuse instead.
  */
 export async function enforceRateLimit(
   action: RateLimitedAction,
@@ -93,10 +115,13 @@ export async function enforceRateLimit(
     });
 
     if (error) {
-      log.error('rate limit: check failed, allowing through', {
-        action,
-        m: error.code,
-      });
+      log.error(
+        policy.failClosed
+          ? 'rate limit: check failed, refusing'
+          : 'rate limit: check failed, allowing through',
+        { action, m: error.code },
+      );
+      if (policy.failClosed) throw new RateLimitError(60, true);
       return;
     }
 
@@ -107,10 +132,13 @@ export async function enforceRateLimit(
     }
   } catch (error) {
     if (error instanceof RateLimitError) throw error;
-    log.error('rate limit: threw, allowing through', {
-      action,
-      m: error instanceof Error ? error.message : 'unknown',
-    });
+    log.error(
+      policy.failClosed
+        ? 'rate limit: threw, refusing'
+        : 'rate limit: threw, allowing through',
+      { action, m: error instanceof Error ? error.message : 'unknown' },
+    );
+    if (policy.failClosed) throw new RateLimitError(60, true);
   }
 }
 

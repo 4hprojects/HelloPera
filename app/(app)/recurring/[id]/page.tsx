@@ -9,7 +9,7 @@ import { RuleActions } from '@/components/forecast/rule-actions';
 import { OccurrenceList } from '@/components/forecast/occurrence-list';
 import { requireUser } from '@/lib/auth/guards';
 import { todayInTimezone } from '@/lib/finance/obligation';
-import { formatMoney } from '@/lib/money';
+import { moneyFormatter } from '@/lib/privacy/server';
 import { getRule } from '@/services/recurring-rule.service';
 import {
   findFulfilmentCandidates,
@@ -47,6 +47,7 @@ export default async function RecurringRulePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const fmt = await moneyFormatter();
   const { id } = await params;
   const { profile } = await requireUser();
   const today = todayInTimezone(profile.timezone);
@@ -95,7 +96,7 @@ export default async function RecurringRulePage({
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardLabel>Amount</CardLabel>
-          <p className="hp-h2 mt-1 text-text">{formatMoney(rule.amount)}</p>
+          <p className="hp-h2 mt-1 text-text">{fmt(rule.amount)}</p>
         </Card>
         <Card>
           <CardLabel>Next occurrence</CardLabel>

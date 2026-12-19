@@ -30,7 +30,7 @@ export const metadata: Metadata = {
  * Nothing here is aspirational. If a claim stops being true, this page is
  * wrong and must change with it.
  */
-const UPDATED = '3 November 2026';
+const UPDATED = '20 December 2026';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -64,7 +64,8 @@ export default function PrivacyPage() {
         </P>
         <P>
           The financial records you create: accounts and balances, transactions, bills,
-          receivables, expected income, categories and recurring rules.
+          receivables, expected income, categories, recurring rules, budgets, savings
+          goals and statement reconciliations.
         </P>
         <P>
           Documents you upload, such as receipts and statements, along with the text
@@ -77,6 +78,15 @@ export default function PrivacyPage() {
         </P>
       </Section>
 
+      <Section title="Why we use it">
+        <P>
+          To provide the service you signed up for: keeping your records, calculating your
+          balances, forecasts and budgets, reading documents when you ask, and sending the
+          sign-in and reminder emails you chose. We use your records for nothing else, and
+          we do not sell or rent them.
+        </P>
+      </Section>
+
       <Section title="Who can see it">
         <P>
           Your records are readable only by you. The database enforces this at row level,
@@ -86,16 +96,21 @@ export default function PrivacyPage() {
         <P>
           Administrators can see operational information — how many accounts exist,
           whether scheduled jobs succeeded, how many documents were processed. They cannot
-          browse your balances, transactions or documents.
+          browse your transactions or documents. The one place an administrator sees an
+          amount is the integrity check: when an account&rsquo;s stored balance disagrees
+          with its own records, the check shows both figures for that account so the error
+          can be repaired.
         </P>
       </Section>
 
       <Section title="Documents and OCR">
         {/* §46 — the disclosure this section exists for. */}
         <P>
-          When you ask {BRAND.name} to read a document, the file is sent to Anthropic,
-          which extracts the text and the details it can find. This happens only when you
-          request it — uploading a document does not send it anywhere by itself.
+          Document reading is currently switched off: uploads are stored, and you enter
+          the details yourself. When it is switched on, and only when you ask {BRAND.name}{' '}
+          to read a document, the file is sent to Anthropic, which extracts the text and
+          the details it can find. Uploading a document does not send it anywhere by
+          itself.
         </P>
         <P>
           Nothing extracted from a document changes your records until you review and
@@ -108,6 +123,15 @@ export default function PrivacyPage() {
         <P>
           You can delete a document at any time. Its files are removed for good, and the
           records you saved from it stay.
+        </P>
+      </Section>
+
+      <Section title="The assistant">
+        <P>
+          The assistant is currently switched off. When it is on, a question you type is
+          sent to Anthropic together with the figures needed to answer it. Your balances
+          and reports are always calculated by {BRAND.name} itself, never by the
+          assistant.
         </P>
       </Section>
 
@@ -129,6 +153,15 @@ export default function PrivacyPage() {
           We do not send your financial data to any analytics service. If we measure
           anything, it is which public pages are visited — never amounts, balances,
           merchants or document contents.
+        </P>
+      </Section>
+
+      <Section title="Cookies and local storage">
+        <P>
+          {BRAND.name} sets a sign-in session cookie, a cookie that remembers whether you
+          have hidden amounts on this device, and a cookie that records your choice in the
+          consent banner. Your light or dark theme is kept in your browser&rsquo;s local
+          storage. None of these are used for tracking.
         </P>
       </Section>
 
@@ -155,7 +188,8 @@ export default function PrivacyPage() {
           You can export everything at any time from your settings, as CSV or JSON. The
           export includes your accounts, loan terms and bank account details,
           transactions, bills, receivables, expected income, categories, recurring rules,
-          occurrence states, payment links and the details of your documents.
+          occurrence states, payment links, statement reconciliations, budgets, savings
+          goals and the details of your documents.
         </P>
         <P>
           The files you uploaded are not inside the export — download those from the
@@ -182,9 +216,39 @@ export default function PrivacyPage() {
 
       <Section title="Where your data is held">
         <P>
-          {BRAND.name} stores data with Supabase. Document reading is performed by
-          Anthropic, and the bot check on our forms by Cloudflare. Each processes data on
-          our instructions and for no other purpose.
+          {BRAND.name} uses these service providers. Each processes data on our
+          instructions and for no other purpose:
+        </P>
+        <ul className="hp-body mt-2 list-disc space-y-1 pl-5 text-text">
+          <li>
+            Supabase stores the database, sign-in and uploaded files, on servers in Seoul,
+            South Korea.
+          </li>
+          <li>
+            Our hosting provider runs the application and handles each request, including
+            your IP address.
+          </li>
+          <li>Cloudflare carries traffic to the site and runs the bot check.</li>
+          <li>
+            Resend delivers our emails, so it receives your email address and the message.
+          </li>
+          <li>Google, only if you choose to sign in with Google.</li>
+          <li>
+            Anthropic, only for document reading and the assistant, and only once those
+            are switched on.
+          </li>
+        </ul>
+        <P>Your data is therefore stored and processed outside the Philippines.</P>
+      </Section>
+
+      <Section title="Your rights">
+        <P>
+          Under the Data Privacy Act of 2012 you can ask what we hold about you, correct
+          it, object to its processing, have it deleted, and take a copy with you. Most of
+          this you can do yourself: edit any record, export everything from your settings,
+          or delete your account. For anything else, use the contact page below. If you
+          are not satisfied with our answer, you can complain to the National Privacy
+          Commission.
         </P>
       </Section>
 

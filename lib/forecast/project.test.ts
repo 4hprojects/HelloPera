@@ -146,7 +146,12 @@ describe('projectDashboardBalance', () => {
       events: [],
     });
 
-    expect(result).toEqual({ opening: php(10_000), closing: php(13_000) });
+    expect(result).toEqual({
+      opening: php(10_000),
+      closing: php(13_000),
+      // The Internet bill on 20 Sep is the trough before salary on the 25th.
+      lowest: { date: '2026-09-20', balance: php(9_000) },
+    });
   });
 
   it('returns null when there is no liquid account in the selected currency', () => {
@@ -324,5 +329,46 @@ describe('addDays', () => {
     } finally {
       process.env.TZ = original;
     }
+  });
+});
+
+describe('lowest projected balance (HP-051)', () => {
+  it('finds the lowest closing balance even when it stays positive and later recovers', () => {
+    const f = run([
+      event({ date: '2026-09-16', amount: php(20_000) }),
+      event({ date: '2026-09-18', amount: php(25_000) }),
+      event({
+        date: '2026-09-25',
+        direction: 'in',
+        amount: php(30_000),
+        kind: 'expected_income',
+      }),
+    ]);
+    expect(f.lowest).toEqual({ date: '2026-09-18', balance: php(5_000) });
+    expect(f.shortfall).toBeNull();
+    expect(f.closingBalance).toEqual(php(35_000));
+  });
+
+  it('reports the first day of a tie, and today when nothing goes lower', () => {
+    const tie = run([
+      event({ date: '2026-09-16', amount: php(10_000) }),
+      event({ date: '2026-09-17', direction: 'in', amount: php(5_000) }),
+      event({ date: '2026-09-18', amount: php(5_000) }),
+    ]);
+    expect(tie.lowest.date).toBe('2026-09-16');
+    const rising = run([event({ date: '2026-09-20', direction: 'in', amount: php(1) })]);
+    expect(rising.lowest).toEqual({ date: '2026-09-14', balance: php(50_000) });
+  });
+
+  it('goes below zero together with the shortfall, but marks the trough, not the first crossing', () => {
+    const f = run(
+      [
+        event({ date: '2026-09-16', amount: php(1_200) }),
+        event({ date: '2026-09-20', amount: php(800) }),
+      ],
+      php(1_000),
+    );
+    expect(f.shortfall!.date).toBe('2026-09-16');
+    expect(f.lowest).toEqual({ date: '2026-09-20', balance: php(-1_000) });
   });
 });

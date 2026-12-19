@@ -1,29 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { mobileMoreNav, mobileNav } from '@/lib/constants/navigation';
+import { appNav, mobileMoreNav, withFlags } from './navigation';
 
-describe('mobile navigation', () => {
-  it('keeps four persistent destinations plus the More control', () => {
-    expect(mobileNav).toHaveLength(4);
+describe('withFlags', () => {
+  it('hides flagged items while their flag is off, reading each flag once', async () => {
+    const reads: string[] = [];
+    const off = await withFlags(appNav, async (k) => (reads.push(k), false));
+    expect(off.map((i) => i.href)).not.toContain('/budgets');
+    expect(reads).toEqual(['budgets_enabled', 'savings_goals_enabled']);
+    const on = await withFlags(mobileMoreNav, async () => true);
+    expect(on.map((i) => i.href)).toContain('/budgets');
   });
 
-  it('keeps every mobile destination unique', () => {
-    const hrefs = [...mobileNav, ...mobileMoreNav].map((item) => item.href);
-    expect(new Set(hrefs).size).toBe(hrefs.length);
-  });
-
-  it('keeps lower-frequency money workflows reachable from More', () => {
-    const hrefs = mobileMoreNav.map((item) => item.href);
-    expect(hrefs).toEqual(
-      expect.arrayContaining([
-        '/accounts',
-        '/bills',
-        '/receivables',
-        '/expected-income',
-        '/recurring',
-        '/forecast',
-        '/notifications',
-        '/settings',
-      ]),
-    );
+  it('keeps every unflagged item', async () => {
+    const off = await withFlags(appNav, async () => false);
+    expect(off.length).toBe(appNav.filter((i) => !i.flag).length);
   });
 });

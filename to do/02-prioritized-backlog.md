@@ -1,6 +1,68 @@
 # Prioritized implementation backlog
 
-> **Re-audited 3 November 2026.** Current statuses and the new tasks HP-027 to HP-038 are in [09-audit-2026-11-03.md](09-audit-2026-11-03.md). Where the two disagree, that file wins. The task records below keep their original acceptance criteria.
+> **Reconciled 19 December 2026.** The [December status table](#december-2026-status) below is the current source of truth for HP-001 to HP-060. The November statuses in [09-audit-2026-11-03.md](09-audit-2026-11-03.md) and the October priority index further down are history. The task records keep their original acceptance criteria. New records HP-039 to HP-060 are at the [end of this file](#hp-039).
+
+<a id="december-2026-status"></a>
+
+## December 2026 status
+
+Statuses (from `AGENT-INSTRUCTIONS.md`): **verified** (acceptance evidence attached, local and hosted where required), **under validation** (implemented with local evidence; a hosted check is still required), **implemented**, **in progress**, **not started**, **blocked external** (waiting on an [owner action](OWNER-ACTIONS.md)), **deferred** (with rationale), **not applicable**. Evidence is in [08-validation-and-evidence.md](08-validation-and-evidence.md#december-2026).
+
+Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on `feat/dec-2026-roadmap`.
+
+| ID | Pri | Status | Note / remaining (Dec 19) |
+| --- | --- | --- | --- |
+| HP-001 | P1 | verified | Next 16.5.3 (`177934b`) cleared the December advisories. On 20 Dec, `npm audit --omit=dev` found 0 vulnerabilities. |
+| HP-002 | P1 | under validation | Local tests pass. Hosted signed-URL check needs OA-002. |
+| HP-003 | P1 | under validation | Code fixed (HP-028). A hosted concurrent draft-confirm probe is still to write: it needs OCR/extraction fixtures. |
+| HP-004 | P1 | verified | Local; DB boundary test |
+| HP-005 | P1 | under validation | Needs a hosted PostgREST round trip (OA-002). |
+| HP-006 | P1 | verified | DB-level hosted proof on staging: 12 concurrent replays gave 1 entry; a mismatched payload was refused (`scripts/probe-staging-concurrency.mjs`). The PostgREST path stays in the integration suite (OA-002). |
+| HP-007 | P1 | verified | Hosted: 12 concurrent writes on one account; stored balance = derived ledger (staging probe) |
+| HP-008 | P1 | verified | Local behavioural sweep. The cross-user integration test is ready for staging (OA-002). |
+| HP-009 | P1 | blocked external | Browser journeys need a staging app (OA-002). |
+| HP-010 | P2 | blocked external | As HP-009 |
+| HP-011 | P1 | blocked external | Hosted storage (OA-002) |
+| HP-012 | P1 | blocked external | Hosted performance profiles (OA-002) |
+| HP-013 | P1 | verified | Local |
+| HP-014 | P2 | verified | Re-run for December counts (HP-044) |
+| HP-015 | P2 | blocked external | Code supports all three trust modes (D-004). Origin lock is OA-004. |
+| HP-016 | P1 | blocked external | Staging DB current (63/63). The staging deploy has never succeeded (OA-002). |
+| HP-017 | P1 | blocked external | OA-002, OA-004 |
+| HP-018 | P1 | blocked external | OA-003 |
+| HP-019 | P1 | blocked external | OA-003 |
+| HP-020–023 | P3 | deferred | Providers stay off by design |
+| HP-024 | P2 | verified | Local e2e |
+| HP-025 | P1 | verified | Hosted rolled-back probe on staging with the freeze on: create_transaction, a direct bills insert and reconcile_account all refused with FINANCIAL_WRITES_DISABLED; balance unchanged; flag restored |
+| HP-026 | P1 | verified | Atomic change+audit (DB suite, injected failure rolls back). Correlation id in audit metadata and log lines, plus a reference in the failure message (`lib/auth/admin.test.ts`). Hosted rolled-back probe on staging: audit row carries correlation and reason. |
+| HP-027 | P0 | under validation | Dec: strict-schema regression fixed (`cf72676`). Dashboard check is OA-004. |
+| HP-028–030 | P0 | verified | Local; HP-030 trigger present on staging |
+| HP-031–035 | P1 | under validation | Merged Dec 19; migrations on staging; hosted behaviour pending OA-002 |
+| HP-036 | P2 | verified | 20 Dec: the full `npm audit` reported 2 new critical advisories (vite dev-server RCE, cross-spawn) and 8 moderate (minimatch, semver, typescript-eslint). `npm audit fix` without `--force` brought it to 0 (lockfile only: vite 8.4.4, cross-spawn 7.1.2, typescript-eslint 8.76.0). All gates pass. |
+| HP-037 | P2 | in progress | Dec: action tests now cover budgets and goals (24 cases), on top of reconciliation, finance, documents, obligations and extraction. Still without tests: `account`, `admin`, `ai`, `auth`, `notifications`, `push`, `recurring`. Not a release gate. |
+| HP-038 | P2 | verified | Local |
+| HP-039 | P1 | verified | Migration, DB test and staging advisor clear (`4bd7425`) |
+| HP-040 | P1 | blocked external | Turnstile paths verified in code and tests. Leaked-password protection is OA-001. |
+| HP-041 | P1 | verified | Documented and pinned; matches the staging advisor (`ebb25f4`) |
+| HP-042 | P2 | verified | 22 indexes; staging 30 → 8 accepted (`6f1f11a`). Query plans pending data (HP-012). |
+| HP-043 | P1 | blocked external | Baseline recorded (Dec evidence). Staging DB has 63/63 migrations. Staging app deploy needs the OA-002 hook. Production has 45/63; the 18 pending go through the release workflow (OA-010). |
+| HP-044 | P2 | verified | Counts (63 migrations, 1,172 unit tests) and upload limits (25 MiB images, 20 MiB PDFs) corrected in README, LAUNCH-IMPLEMENTATION and PLATFORM-HELLODEPLOY (`8fc57df`); phase notes kept as history |
+| HP-045 | P1 | verified | Matrix group in the DB suite. Refund-link guard (`f2de2dd`). Hosted refund race on staging: 3/6 accepted, 90.00 of 100.00. Installments, recurring, export and deletion rows are covered by existing DB groups. |
+| HP-046 | P1 | under validation | Table, RPCs, page `/accounts/[id]/reconcile`, export and audit. DB suite plus 11 action tests; hosted RPC smoke test on staging (rolled back). The browser journey needs OA-002. |
+| HP-047 | P2 | implemented, under validation | Quick entry: amount focused with the decimal keypad; last-used account per entry type; up to 5 recent-category chips; Duplicate on each expense, income or transfer (`?from=`, dated today); Undo on the saved banner through the audited void. `lib/finance/quick-entry.test.ts`. Live check on staging (390px): defaults GCash for expense, BPI for income, BPI to GCash for transfer; duplicate prefills 245.00 Jollibee GCash Food. A ready expense takes 2 interactions plus Save (scripted fill 125 ms). The under-10-second goal needs real usability sessions (OA-008), so it is not claimed |
+| HP-048 | P2 | implemented, under validation | Monthly budgets: migration `20261220000100` (staging applied, 60 migrations), `set_budget` RPC, no rollover (D-010). `lib/budgets/index.test.ts` covers refunds, transfers/principal, overspend, month boundaries and timezone. PGlite group HP-048. Live check on staging data: Food 1,850.40 + 245.00 = 2,095.40 against 1,500.00, shown as over by 595.40. Saving from the UI needs the staging secret key (OA-002) |
+| HP-049 | P2 | implemented, under validation | Savings goals as earmarks inside one asset account: migration `20261220000200` (staging applied, 61 migrations). The DB refuses to earmark more than the account's unallocated balance, under a row lock. Allocations post no transaction. Archiving releases earmarks. Export carries budgets and goals. `lib/goals/index.test.ts`, PGlite HP-049. Live check on staging: free 31,250.75 = 81,250.75 − 50,000.00; 14,000.00 a month over 5 months (D-011) |
+| HP-050 | P2 | implemented, under validation | Dashboard adds liquid cash ("Cash you can spend today": cash, bank and e-wallet only), the 30-day projection's lowest point and an as-of line with the user's timezone. Figures come from the same projection as /forecast. Live check on staging: liquid 81,250.75 + 4,955.00 = 86,205.75; projected 98,085.20 |
+| HP-051 | P2 | implemented, under validation | Forecast adds the lowest projected balance and date (separate from the first shortfall day), a "without expected income" scenario (`?income=0`; recurring rules still count, D-012) and a Monday-first calendar grid from the same day points, with the full figure for screen readers. Tests: `lib/forecast/project.test.ts` (lowest point), `lib/forecast/calendar.test.ts`. Live check on staging: with expected income 98,085.20; without it 83,085.20, lowest on 2026-12-25 |
+| HP-052 | P2 | implemented, under validation | Ten PH account templates that only fill the existing form; no integration or partnership claims (test-guarded). Live check at 390px on staging: the BNPL, SSS loan and utang templates set type, nature, name and lender |
+| HP-053 | P2 | implemented, under validation | Privacy mode: per-device `hp_privacy` cookie; every money path masks to a fixed `₱•••••` with aria-label "Amount hidden", chart axis ticks included. `components/privacy/privacy.test.tsx`, `lib/privacy/server.test.ts`. Live QA on local dev against staging with a synthetic user: 93 figures on dashboard/accounts/forecast/transactions, 0 left when hidden (D-009) |
+| HP-054 | P2 | implemented, under validation | Public copy rechecked: OCR is "coming later" everywhere, and pricing shows no purchase. The features page adds budgets and goals, reconciliation and privacy mode, which ship in the same build. Two new PH guides, `track-gcash-and-maya` and `track-utang`, are prerendered and in the sitemap through the registry. Public e2e: 21 passed; build OK. Search Console and indexing evidence are owner access |
+| HP-055 | P2 | implemented, under validation | `product_metrics()` (migration `20261220000400`, staging applied, 63) returns aggregates of existing records: activation, median time to first transaction, D7/D30 retention, feature adoption, OCR confirmation, deletions and paying users. No new tracking, no identifiers, service role only. Admin overview shows each figure with its definition; groups under 5 show counts. Tests: `lib/analytics/product-metrics.test.ts`, PGlite HP-055 (checks for identifier leaks). Entry latency comes from beta sessions (D-013) |
+| HP-056 | P2 | implemented, under validation | Platform monthly ceilings for OCR (default 1,000) and the assistant (default 2,000), set by env, fail closed. Migration `20261220000300` (staging applied, 62). Shown on `/admin/usage`. OCR calls get a 90 s timeout and 2 retries; the assistant timeout now applies with an explicit key; output truncated at `max_tokens` is refused. Cost model and caps in `docs/COSTS.md`. Tests: `lib/monetization/platform.test.ts`, `services/usage.platform.test.ts`, `lib/ocr/claude-provider.timeout.test.ts`, PGlite HP-056. Prices and the approved budget are owner inputs (OA-005) |
+| HP-057 | P2 | implemented; legal facts blocked on OA-007 | Privacy page matched to practice: OCR and the assistant described as off; processors listed (Supabase in ap-northeast-2/Seoul per the project list, hosting, Cloudflare, Resend, Google, Anthropic when enabled); cross-border storage; cookies and local storage; purposes; DPA rights and the NPC complaint route. Corrected the admin-access claim: `/admin/integrity` shows stored and implied balances for a drifting account. Export list updated. Controller identity, DPO and registration are owner decisions (OA-007) |
+| HP-058–059 | P3 | deferred (design recorded) | `docs/FUTURE-SCOPE.md`: Premium/HelloPay prerequisites (idempotent events, settlement reconciliation, billing off) and offline-entry design (idempotent queue, server authority, labelled stale balances). Nothing enabled |
+| HP-060 | P3 | plan ready; blocked external (OA-008) | `docs/BETA-PLAN.md`: 20–50 opt-in users, prerequisites, first-session script with timed entry, weekly metric review and exit criteria for the owner to fix in advance. No results claimed |
+
 
 Audit: 1 October 2026. These are **future tasks**, not changes performed by the audit. Evidence labels describe the stated observation, not a production exploit claim. See [priority rules](README.md) and [check results](08-validation-and-evidence.md).
 

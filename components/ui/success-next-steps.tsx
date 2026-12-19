@@ -11,11 +11,13 @@ export function SuccessNextSteps({
   description,
   primary,
   secondary = [],
+  children,
 }: {
   title: string;
   description: string;
   primary: NextStep;
   secondary?: NextStep[];
+  children?: React.ReactNode;
 }) {
   return (
     <section
@@ -34,6 +36,7 @@ export function SuccessNextSteps({
           </Link>
         ))}
       </div>
+      {children}
     </section>
   );
 }

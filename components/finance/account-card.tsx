@@ -87,6 +87,14 @@ export function AccountCard({ account: a }: { account: AccountCardModel }) {
         >
           View transactions
         </Link>
+        {a.archived ? null : (
+          <Link
+            href={`/accounts/${a.id}/reconcile`}
+            className="inline-flex min-h-11 items-center hp-small font-medium text-primary-text"
+          >
+            Reconcile
+          </Link>
+        )}
         <EditAccount account={a.edit} />
       </div>
     </Card>

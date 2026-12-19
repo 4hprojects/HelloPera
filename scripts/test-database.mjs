@@ -1601,6 +1601,583 @@ try {
     );
   }
   {
+    // HP-045: the financial acceptance matrix (to do/12-financial-correctness.md).
+    // One synthetic user, real RPCs, balances checked after every scenario.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'matrix@example.test'),($2,'matrix-b@example.test')",
+      [u, other],
+    );
+    const acct = (name, type, nature, opening = 0) =>
+      scalar('select public.create_account($1,$2,$3,$4,$5,$6)', [
+        u,
+        name,
+        type,
+        nature,
+        'PHP',
+        opening,
+      ]);
+    const tx = (type, amount, src, dst, opts = {}) =>
+      scalar(
+        `select public.create_transaction($1,$2,$3,'PHP','2026-12-19',$4,$5,null,$6,$7,null,null,$8)`,
+        [
+          u,
+          type,
+          amount,
+          src,
+          dst,
+          opts.direction ?? null,
+          opts.merchant ?? null,
+          opts.refundOf ?? null,
+        ],
+      );
+    const bal = async (id) =>
+      String(
+        await scalar('select current_balance::text from public.accounts where id=$1', [
+          id,
+        ]),
+      );
+    const fails = async (sql, params, code) => {
+      await assert.rejects(db.query(sql, params), (e) => e.message.includes(code), code);
+    };
+
+    // Opening balance: an opening_balance entry, never income.
+    const bank = await acct('Matrix bank', 'bank', 'asset', 10000);
+    const gcash = await acct('Matrix GCash', 'gcash', 'asset');
+    const cash = await acct('Matrix cash', 'cash', 'asset');
+    const card = await acct('Matrix card', 'credit_card', 'liability');
+    const loan = await acct('Matrix loan', 'loan', 'liability');
+    assert.equal(
+      await scalar(
+        "select string_agg(type,',') from public.transactions where user_id=$1 and destination_account_id=$2",
+        [u, bank],
+      ),
+      'opening_balance',
+    );
+    assert.equal(await bal(bank), '10000.00');
+
+    // Bank to e-wallet with a fee; ATM withdrawal. Transfers move assets; the
+    // fee is its own expense; nothing is counted as income.
+    await tx('transfer', '1000.00', bank, gcash);
+    await tx('expense', '15.00', bank, null, { merchant: 'Transfer fee' });
+    await tx('transfer', '2000.00', bank, cash);
+    assert.deepEqual(
+      [await bal(bank), await bal(gcash), await bal(cash)],
+      ['6985.00', '1000.00', '2000.00'],
+    );
+
+    // Credit card: a purchase raises the liability and is spending; the
+    // repayment is a transfer that lowers both sides; interest is separate.
+    const purchase = await tx('expense', '500.00', card, null, { merchant: 'Groceries' });
+    await tx('transfer', '500.00', bank, card);
+    await tx('expense', '30.00', card, null, { merchant: 'Card interest' });
+    assert.deepEqual([await bal(card), await bal(bank)], ['30.00', '6485.00']);
+
+    // Loan: proceeds raise asset and liability; principal lowers both;
+    // interest is an expense from the paying account.
+    await tx('transfer', '20000.00', loan, bank);
+    await tx('transfer', '1500.00', bank, loan);
+    await tx('expense', '200.00', bank, null, { merchant: 'Loan interest' });
+    assert.deepEqual([await bal(loan), await bal(bank)], ['18500.00', '24785.00']);
+
+    // Income cannot land in a liability (it would read as debt reduction).
+    await fails(
+      `select public.create_transaction($1,'income',100,'PHP','2026-12-19',null,$2)`,
+      [u, card],
+      'INCOME',
+    );
+
+    // Refunds: linked to this user's confirmed expense, capped at the original,
+    // and a card refund lowers the liability.
+    await tx('refund', '150.00', null, card, { refundOf: purchase });
+    assert.equal(await bal(card), '-120.00');
+    await fails(
+      `select public.create_transaction($1,'refund',360.01,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, card, purchase],
+      'REFUND_EXCEEDS_ORIGINAL',
+    );
+    await tx('refund', '350.00', null, card, { refundOf: purchase });
+    await fails(
+      `select public.create_transaction($1,'refund',0.01,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, card, purchase],
+      'REFUND_EXCEEDS_ORIGINAL',
+    );
+    const salary = await tx('income', '5000.00', null, bank);
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, salary],
+      'REFUND_ORIGINAL_NOT_REFUNDABLE',
+    );
+    await fails(
+      `select public.create_transaction($1,'expense',1,'PHP','2026-12-19',$2,null,null,null,null,null,null,$3)`,
+      [u, bank, purchase],
+      'REFUND_LINK_REQUIRES_REFUND',
+    );
+    const theirAccount = await scalar(
+      "select public.create_account($1,'B wallet','cash','asset','PHP',100)",
+      [other],
+    );
+    const theirs = await scalar(
+      `select public.create_transaction($1,'expense',50,'PHP','2026-12-19',$2)`,
+      [other, theirAccount],
+    );
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, theirs],
+      'REFUND_ORIGINAL_NOT_FOUND',
+    );
+
+    // Void restores balances, and a voided expense cannot be refunded.
+    const fee = await scalar(
+      "select id from public.transactions where user_id=$1 and merchant_name='Transfer fee'",
+      [u],
+    );
+    const before = Number(await bal(bank));
+    await db.query("select public.void_transaction($1,$2,'matrix')", [u, fee]);
+    assert.equal(Number(await bal(bank)), before + 15);
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, fee],
+      'REFUND_ORIGINAL_NOT_REFUNDABLE',
+    );
+
+    // Bills and expected income are not cash until settled; a partial
+    // receivable collection keeps the remainder outstanding.
+    const beforeBill = await bal(bank);
+    const bill = await scalar(
+      "insert into public.bills(user_id,provider_name,amount,currency_code,due_date) values($1,'Meralco',2400,'PHP','2026-12-28') returning id",
+      [u],
+    );
+    assert.equal(await bal(bank), beforeBill, 'an unpaid bill moves no cash');
+    await db.query(
+      "select public.record_obligation_payment($1,$2,'bill',$3,1000,$4,'2026-12-19')",
+      [u, randomUUID(), bill, bank],
+    );
+    assert.equal(
+      await scalar('select status from public.bills where id=$1', [bill]),
+      'partially_paid',
+    );
+    assert.equal(Number(await bal(bank)), Number(beforeBill) - 1000);
+    const lent = await scalar(
+      "insert into public.receivables(user_id,party_name,amount,currency_code,due_date) values($1,'Utang ni Ben',3000,'PHP','2027-01-15') returning id",
+      [u],
+    );
+    await db.query(
+      "select public.record_obligation_payment($1,$2,'receivable',$3,1200,$4,'2026-12-19')",
+      [u, randomUUID(), lent, cash],
+    );
+    assert.equal(
+      await scalar('select status from public.receivables where id=$1', [lent]),
+      'partially_paid',
+    );
+    assert.equal(await bal(cash), '3200.00');
+
+    // Archived accounts refuse new entries; history stays.
+    await db.query('update public.accounts set is_archived=true where id=$1', [gcash]);
+    await fails(
+      `select public.create_transaction($1,'expense',1,'PHP','2026-12-19',$2)`,
+      [u, gcash],
+      'ACCOUNT_ARCHIVED',
+    );
+    assert.equal(await bal(gcash), '1000.00');
+
+    // Every cached balance equals the ledger, and the integrity checks agree.
+    assert.equal(
+      await scalar(
+        'select count(*)::int from public.check_balance_integrity($1) where cached is distinct from derived',
+        [u],
+      ),
+      0,
+      'cached balances match derived balances',
+    );
+    assert.equal(
+      await scalar('select count(*)::int from public.financial_integrity_findings($1)', [
+        u,
+      ]),
+      0,
+      'no integrity findings for the matrix user',
+    );
+    console.log(
+      'PASS: financial acceptance matrix: transfers, credit, loans, refunds, settlement, archive (HP-045)',
+    );
+  }
+  {
+    // HP-046: statement reconciliation.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'recon@example.test'),($2,'recon-b@example.test')",
+      [u, other],
+    );
+    const wallet = await scalar(
+      "select public.create_account($1,'Recon wallet','gcash','asset','PHP',1000)",
+      [u],
+    );
+    const card = await scalar(
+      "select public.create_account($1,'Recon card','credit_card','liability','PHP',0)",
+      [u],
+    );
+    const spend = (account, amount, offsetDays) =>
+      scalar(
+        `select public.create_transaction($1,'expense',$2,'PHP',current_date - $3::int,$4)`,
+        [u, amount, offsetDays, account],
+      );
+    const reconcile = (requestId, account, balance, adjust = false, note = null, offset = 0) =>
+      db
+        .query(
+          'select public.reconcile_account($1,$2,$3,current_date - $4::int,$5,$6,$7) as r',
+          [u, requestId, account, offset, balance, adjust, note],
+        )
+        .then((res) => res.rows[0].r);
+    const bal = async (id) =>
+      String(await scalar('select current_balance::text from public.accounts where id=$1', [id]));
+    const fails = (promise, code) =>
+      assert.rejects(promise, (e) => e.message.includes(code), code);
+
+    await spend(wallet, '100.00', 0);
+    const matched = await reconcile(randomUUID(), wallet, '900.00');
+    assert.equal(matched.status, 'matched');
+    assert.equal(matched.difference, '0.00');
+
+    // A later entry does not count toward an earlier statement date. The
+    // opening balance is dated the day the account was created, so a statement
+    // from the day before sees none of today's entries.
+    await spend(wallet, '50.00', 0);
+    const earlier = await reconcile(randomUUID(), wallet, '0.00', false, null, 1);
+    assert.equal(earlier.ledger_balance, '0.00', 'as-of excludes entries after the statement');
+    assert.equal(earlier.status, 'matched');
+
+    // A difference is recorded, not applied, unless the user asks with a reason.
+    const key = randomUUID();
+    const open = await reconcile(key, wallet, '830.00');
+    assert.deepEqual([open.status, open.difference, open.ledger_balance], ['unreconciled', '-20.00', '850.00']);
+    assert.equal(await bal(wallet), '850.00', 'an unreconciled difference moves nothing');
+    const replay = await reconcile(key, wallet, '830.00');
+    assert.equal(replay.replayed, true);
+    await fails(reconcile(key, wallet, '831.00'), 'REQUEST_ALREADY_USED');
+    await fails(reconcile(randomUUID(), wallet, '830.00', true, '  '), 'RECONCILIATION_REASON_REQUIRED');
+
+    const adjustKey = randomUUID();
+    const adjusted = await reconcile(adjustKey, wallet, '830.00', true, 'Unrecorded GCash fee');
+    assert.equal(adjusted.status, 'adjusted');
+    assert.equal(await bal(wallet), '830.00');
+    assert.deepEqual(
+      (
+        await db.query(
+          'select type, direction, amount::text as amount from public.transactions where id=$1',
+          [adjusted.adjustment_transaction_id],
+        )
+      ).rows[0],
+      { type: 'adjustment', direction: 'decrease', amount: '20.00' },
+      'one explicit adjustment, never income',
+    );
+    const again = await reconcile(adjustKey, wallet, '830.00', true, 'Unrecorded GCash fee');
+    assert.equal(again.adjustment_transaction_id, adjusted.adjustment_transaction_id, 'replay posts no second adjustment');
+
+    // A liability statement that shows more owed raises the liability.
+    await spend(card, '500.00', 0);
+    const cardRecon = await reconcile(randomUUID(), card, '520.00', true, 'Late fee on statement');
+    assert.equal(cardRecon.difference, '20.00');
+    assert.equal(await bal(card), '520.00');
+
+    // Undo voids the adjustment through the audited void path.
+    await db.query("select public.void_reconciliation($1,$2,'Fee was reversed')", [u, adjusted.id]);
+    assert.equal(await bal(wallet), '850.00');
+    assert.equal(
+      await scalar('select status from public.transactions where id=$1', [adjusted.adjustment_transaction_id]),
+      'voided',
+    );
+    await fails(db.query("select public.void_reconciliation($1,$2,'again')", [u, adjusted.id]), 'RECONCILIATION_ALREADY_VOIDED');
+    await fails(db.query("select public.void_reconciliation($1,$2,'x')", [other, cardRecon.id]), 'RECONCILIATION_NOT_FOUND');
+
+    // Another user's or an archived account is refused.
+    await fails(
+      db.query('select public.reconcile_account($1,$2,$3,current_date,0)', [other, randomUUID(), wallet]),
+      'ACCOUNT_NOT_FOUND',
+    );
+    await db.query('update public.accounts set is_archived=true where id=$1', [card]);
+    await fails(reconcile(randomUUID(), card, '0.00'), 'ACCOUNT_ARCHIVED');
+
+    // The as-of balance and the cached balance come from the same matrix.
+    for (const id of [wallet, card]) {
+      assert.equal(
+        String(await scalar("select public.derive_account_balance_as_of($1,'9999-12-31')::text", [id])),
+        String(await scalar('select public.derive_account_balance($1)::text', [id])),
+      );
+    }
+    assert.equal(
+      await scalar(
+        'select count(*)::int from public.check_balance_integrity($1) where cached is distinct from derived',
+        [u],
+      ),
+      0,
+    );
+    assert.equal(
+      await scalar(
+        "select count(*)::int from public.audit_logs where target_user_id=$1 and event_type in ('account_reconciled','account_reconciliation_voided')",
+        [u],
+      ),
+      6, // five reconciliations (replays insert nothing) and one void
+      'every reconciliation and void is audited',
+    );
+
+    // The owner reads and exports their reconciliations; nobody else sees them.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      const mine = (await db.query('select public.export_financial_snapshot() as e')).rows[0].e;
+      assert.equal(mine.account_reconciliations.length, 5);
+      assert.equal(typeof mine.account_reconciliations[0].statement_balance, 'string');
+      assert.ok('refund_of_transaction_id' in mine.transactions[0], 'export keeps refund links');
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.account_reconciliations'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.account_reconciliations(user_id,account_id,request_id,statement_date,statement_balance,ledger_balance,difference,status) values($1,$2,$3,current_date,0,0,0,'matched')",
+          [other, wallet, randomUUID()],
+        ),
+        /permission denied/,
+      );
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+    console.log('PASS: reconciliation records, adjusts with a reason, replays, undoes, and stays private (HP-046)');
+  }
+  {
+    // HP-048: monthly budgets. Writes only through set_budget.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'budget@example.test'),($2,'budget-b@example.test')",
+      [u, other],
+    );
+    const sys = await scalar(
+      "select id from public.categories where is_system and type in ('expense','both') order by name limit 1",
+    );
+    const incomeOnly = await scalar(
+      "select id from public.categories where is_system and type = 'income' limit 1",
+    );
+    const theirs = await scalar(
+      "insert into public.categories(user_id,name,type) values($1,'Their hobby','expense') returning id",
+      [other],
+    );
+    const set = (cat, month, amount, user = u, currency = 'PHP') =>
+      scalar('select public.set_budget($1,$2,$3,$4::date,$5::numeric)', [user, cat, currency, month, amount]);
+    const fails = (promise, code) =>
+      assert.rejects(promise, (e) => e.message.includes(code), code);
+
+    // Any day of the month lands on the first; a second write is an update.
+    const first = await set(sys, '2026-12-17', '5000.00');
+    const same = await set(sys, '2026-12-01', '6000.50');
+    assert.equal(first, same, 'one row per category, currency and month');
+    assert.deepEqual(
+      (await db.query('select effective_month::text as m, amount::text as a from public.budgets where id=$1', [first])).rows[0],
+      { m: '2026-12-01', a: '6000.50' },
+    );
+    await set(sys, '2027-02-01', null); // stop from February
+    assert.equal(
+      await scalar('select count(*)::int from public.budgets where user_id=$1 and amount is null', [u]),
+      1,
+    );
+
+    await fails(set(sys, '2026-12-01', '0'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '-5'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '1.005'), 'BUDGET_INVALID_AMOUNT');
+    await fails(set(sys, '2026-12-01', '10', u, 'php'), 'BUDGET_INVALID_CURRENCY');
+    await fails(set(theirs, '2026-12-01', '10'), 'CATEGORY_NOT_FOUND');
+    await fails(set(incomeOnly, '2026-12-01', '10'), 'CATEGORY_NOT_FOUND');
+
+    // Browser roles read their own rows and cannot write or call the RPC.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      assert.equal(await scalar('select count(*)::int from public.budgets'), 2);
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.budgets'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.budgets(user_id,category_id,currency_code,effective_month,amount) values($1,$2,'PHP','2026-12-01',1)",
+          [other, sys],
+        ),
+        /permission denied/,
+      );
+      await assert.rejects(set(sys, '2026-12-01', '10', other), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+
+    // The ledger freeze covers budgets too.
+    await db.query("update public.feature_flags set enabled=false where key='financial_writes_enabled'");
+    try {
+      await fails(set(sys, '2027-03-01', '10'), 'FINANCIAL_WRITES_DISABLED');
+    } finally {
+      await db.query("update public.feature_flags set enabled=true where key='financial_writes_enabled'");
+    }
+    assert.equal(
+      await scalar("select enabled from public.feature_flags where key='budgets_enabled'"),
+      true,
+    );
+    console.log('PASS: budgets upsert per month, validate category and amount, freeze, and stay private (HP-048)');
+  }
+  {
+    // HP-049: savings goals are earmarks of money already in one asset account.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'goal@example.test'),($2,'goal-b@example.test')",
+      [u, other],
+    );
+    const bank = await scalar("select public.create_account($1,'Goal bank','bank','asset','PHP',10000)", [u]);
+    const card = await scalar("select public.create_account($1,'Goal card','credit_card','liability','PHP',0)", [u]);
+    const theirs = await scalar("select public.create_account($1,'Their bank','bank','asset','PHP',500)", [other]);
+    const fails = (promise, code) => assert.rejects(promise, (e) => e.message.includes(code), code);
+    const goal = (key, account, name, target, user = u) =>
+      scalar('select public.create_savings_goal($1,$2,$3,$4,$5::numeric,null)', [user, key, account, name, target]);
+    const allocate = (key, goalId, amount, user = u) =>
+      db
+        .query('select public.allocate_to_goal($1,$2,$3,$4::numeric,null) as r', [user, key, goalId, amount])
+        .then((r) => r.rows[0].r);
+    const balance = () => scalar('select current_balance::text from public.accounts where id=$1', [bank]);
+    const txCount = () => scalar('select count(*)::int from public.transactions where user_id=$1', [u]);
+
+    const key = randomUUID();
+    const trip = await goal(key, bank, 'Boracay trip', '8000.00');
+    assert.equal(await goal(key, bank, 'Boracay trip', '8000.00'), trip, 'create replays by request id');
+    const fund = await goal(randomUUID(), bank, 'Emergency fund', '50000.00');
+    await fails(goal(randomUUID(), card, 'Card goal', '10'), 'GOAL_ACCOUNT_NOT_ASSET');
+    await fails(goal(randomUUID(), theirs, 'Not mine', '10'), 'ACCOUNT_NOT_FOUND');
+    await fails(goal(randomUUID(), bank, '   ', '10'), 'GOAL_INVALID_NAME');
+    await fails(goal(randomUUID(), bank, 'Zero', '0'), 'GOAL_INVALID_AMOUNT');
+
+    // Earmarking moves no money and posts nothing.
+    const before = [await balance(), await txCount()];
+    const a = randomUUID();
+    assert.equal((await allocate(a, trip, '6000.00')).allocated, '6000.00');
+    assert.equal((await allocate(a, trip, '6000.00')).replayed, true);
+    await fails(allocate(a, trip, '6000.01'), 'REQUEST_ALREADY_USED');
+    assert.deepEqual([await balance(), await txCount()], before, 'an allocation is not a transaction');
+
+    // The same peso cannot be earmarked twice across goals on one account.
+    await fails(allocate(randomUUID(), fund, '4000.01'), 'GOAL_EXCEEDS_AVAILABLE');
+    await allocate(randomUUID(), fund, '4000.00');
+    await fails(allocate(randomUUID(), trip, '0.01'), 'GOAL_EXCEEDS_AVAILABLE');
+
+    // Withdrawals cannot go below zero; archiving releases the earmark.
+    await fails(allocate(randomUUID(), trip, '-6000.01'), 'GOAL_WITHDRAW_EXCEEDS_SAVED');
+    assert.equal((await allocate(randomUUID(), trip, '-1000.00')).allocated, '5000.00');
+    await scalar('select public.archive_savings_goal($1,$2)', [u, fund]);
+    await fails(allocate(randomUUID(), fund, '1'), 'GOAL_ARCHIVED');
+    assert.equal((await allocate(randomUUID(), trip, '5000.00')).allocated, '10000.00', 'archived earmarks are released');
+
+    // Spending below the earmarked total is allowed: recorded life wins, the UI shows underfunded.
+    await scalar("select public.create_transaction($1,'expense',2500,'PHP',current_date,$2)", [u, bank]);
+    assert.equal(await balance(), '7500.00');
+    await fails(allocate(randomUUID(), trip, '0.01'), 'GOAL_EXCEEDS_AVAILABLE');
+
+    await scalar("select public.update_savings_goal($1,$2,'Boracay + Siargao',12000,'2027-04-01')", [u, trip]);
+    await fails(db.query("select public.update_savings_goal($1,$2,'x',1,null)", [other, trip]), 'GOAL_NOT_FOUND');
+    await fails(allocate(randomUUID(), trip, '1', other), 'GOAL_NOT_FOUND');
+
+    // Private to the owner, read-only to the browser, exported.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      const mine = (await db.query('select public.export_financial_snapshot() as e')).rows[0].e;
+      assert.equal(mine.savings_goals.length, 2);
+      assert.equal(mine.goal_allocations.length, 4); // replays insert nothing
+      assert.equal(typeof mine.goal_allocations[0].amount, 'string');
+      assert.ok(Array.isArray(mine.budgets), 'export carries budgets');
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.savings_goals'), 0);
+      assert.equal(await scalar('select count(*)::int from public.goal_allocations'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.goal_allocations(user_id,goal_id,request_id,amount) values($1,$2,$3,1)",
+          [other, trip, randomUUID()],
+        ),
+        /permission denied/,
+      );
+      await assert.rejects(allocate(randomUUID(), trip, '1', other), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+
+    await db.query("update public.feature_flags set enabled=false where key='financial_writes_enabled'");
+    try {
+      await fails(allocate(randomUUID(), trip, '-1'), 'FINANCIAL_WRITES_DISABLED');
+    } finally {
+      await db.query("update public.feature_flags set enabled=true where key='financial_writes_enabled'");
+    }
+    console.log('PASS: savings goals earmark without moving money, never double-count, release on archive, and stay private (HP-049)');
+  }
+  {
+    // HP-056: the platform total counts every user's current period, service role only.
+    const a = randomUUID();
+    const b = randomUUID();
+    await db.query("insert into auth.users(id,email) values($1,'plat-a@example.test'),($2,'plat-b@example.test')", [a, b]);
+    const base = Number(await scalar("select public.platform_usage_this_month('ocr_jobs')"));
+    const today = "(now() at time zone 'utc')::date";
+    await db.query(
+      `insert into public.usage_records(user_id,feature_key,period_start,period_end,quantity) values
+        ($1,'ocr_jobs',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,3),
+        ($2,'ocr_jobs',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,4),
+        ($2,'ocr_jobs',(date_trunc('month',${today}) - interval '1 month')::date,(date_trunc('month',${today}) - interval '1 day')::date,50),
+        ($1,'ai_queries',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,9)`,
+      [a, b],
+    );
+    assert.equal(Number(await scalar("select public.platform_usage_this_month('ocr_jobs')")), base + 7, 'last month does not count');
+    await db.exec('set role authenticated');
+    try {
+      await assert.rejects(db.query("select public.platform_usage_this_month('ocr_jobs')"), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log('PASS: platform usage totals the current month for the cost ceiling, service role only (HP-056)');
+  }
+  {
+    // HP-055: product metrics are aggregates of existing records, service role only.
+    const before = (await db.query('select public.product_metrics() as m')).rows[0].m;
+    const fresh = randomUUID(); // signed up today, one account, one real transaction
+    const idle = randomUUID(); // signed up today, account only
+    const kept = randomUUID(); // signed up 20 days ago, active on day 8
+    const lapsed = randomUUID(); // signed up 20 days ago, never came back
+    await db.query(
+      "insert into auth.users(id,email) values($1,'m1@example.test'),($2,'m2@example.test'),($3,'m3@example.test'),($4,'m4@example.test')",
+      [fresh, idle, kept, lapsed],
+    );
+    await db.query("update public.profiles set created_at = now() - interval '20 days' where id in ($1,$2)", [kept, lapsed]);
+    const acct = await scalar("select public.create_account($1,'M wallet','cash','asset','PHP',100)", [fresh]);
+    await scalar("select public.create_account($1,'M idle','cash','asset','PHP',0)", [idle]);
+    const keptAcct = await scalar("select public.create_account($1,'M kept','cash','asset','PHP',100)", [kept]);
+    await scalar("select public.create_transaction($1,'expense',10,'PHP',current_date,$2)", [fresh, acct]);
+    const tx = await scalar("select public.create_transaction($1,'expense',10,'PHP',current_date,$2)", [kept, keptAcct]);
+    await db.query("update public.transactions set created_at = now() - interval '12 days' where id = $1", [tx]);
+
+    const m = (await db.query('select public.product_metrics() as m')).rows[0].m;
+    const delta = (k) => Number(m[k]) - Number(before[k]);
+    assert.equal(delta('signups_30d'), 4);
+    assert.equal(delta('activated_account'), 3, 'lapsed never added an account');
+    assert.equal(delta('activated_transaction'), 2);
+    assert.equal(delta('d7_cohort'), 2);
+    assert.equal(delta('d7_retained'), 1, 'active on day 8 counts; never returning does not');
+    assert.equal(delta('active_30d'), 2);
+    assert.ok(m.median_hours_to_first !== null);
+    const text = JSON.stringify(m);
+    for (const leak of [fresh, kept, 'M wallet', 'example.test']) assert.ok(!text.includes(leak), 'no identifiers');
+
+    await db.exec('set role authenticated');
+    try {
+      await assert.rejects(db.query('select public.product_metrics()'), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log('PASS: product metrics aggregate existing records with defined denominators and no identifiers (HP-055)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (
@@ -1613,15 +2190,141 @@ try {
       )
     ).rows.map((r) => r.g);
     assert.deepEqual(writable, [], 'browser roles must not hold write privileges');
+    // HP-039: nothing in public is callable without signing in, and no
+    // SECURITY DEFINER function is callable by a browser role at all.
     const anonExec = (
       await db.query(
         `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
          where n.nspname='public' and has_function_privilege('anon',p.oid,'execute')
-           and p.prokind='f' and p.proname not in ('handle_new_user','set_updated_at')`,
+           and p.prokind in ('f','p')`,
       )
     ).rows.map((r) => r.proname);
-    console.log('INFO anon-executable public functions:', anonExec.join(',') || 'none');
+    assert.deepEqual(anonExec, [], 'anon must not execute any public function');
+    const definerExec = (
+      await db.query(
+        `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.prosecdef
+           and has_function_privilege('authenticated',p.oid,'execute')`,
+      )
+    ).rows.map((r) => r.proname);
+    assert.deepEqual(
+      definerExec,
+      [],
+      'authenticated must not execute SECURITY DEFINER functions',
+    );
+    const unpinned = (
+      await db.query(
+        `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.prosecdef
+           and not coalesce(p.proconfig, '{}') @> array['search_path=""']`,
+      )
+    ).rows.map((r) => r.proname);
+    assert.deepEqual(unpinned, [], 'SECURITY DEFINER functions must pin search_path');
+    // Revoking EXECUTE must not break sign-up: the trigger still fires.
+    const signup = randomUUID();
+    await db.query(
+      `insert into auth.users(id,email,raw_user_meta_data)
+       values($1,'signup@example.test','{"given_name":"Ana","family_name":"Cruz"}')`,
+      [signup],
+    );
+    assert.equal(
+      await scalar('select first_name from public.profiles where id=$1', [signup]),
+      'Ana',
+      'handle_new_user still creates the profile',
+    );
     console.log('PASS: browser roles hold no write privileges on public tables or views');
+    console.log(
+      'PASS: no public function is anon-callable; definer functions are service-only (HP-039)',
+    );
+    // HP-041: deny-by-default tables are a documented list, not an accident.
+    const SERVER_ONLY = [
+      'admin_support_notes',
+      'ai_usage_logs',
+      'billing_customers',
+      'deletion_challenges',
+      'entitlement_overrides',
+      'feature_flags',
+      'financial_write_requests',
+      'job_runs',
+      'payment_requests',
+      'push_subscriptions',
+      'rate_limits',
+      'schema_migrations',
+      'subscription_events',
+      'usage_adjustments',
+    ];
+    const noPolicy = (
+      await db.query(
+        `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+         where n.nspname='public' and c.relkind='r' and c.relrowsecurity
+           and not exists (select 1 from pg_policy p where p.polrelid=c.oid)
+         order by c.relname`,
+      )
+    ).rows.map((r) => r.relname);
+    // schema_migrations is created by scripts/db.mjs, so it exists only on a
+    // hosted database, not in this harness.
+    assert.deepEqual(
+      noPolicy,
+      SERVER_ONLY.filter((t) => t !== 'schema_migrations' || noPolicy.includes(t)).sort(),
+      'server-only tables changed: document the table in DATA-MODEL.md (HP-041)',
+    );
+    const noRls = (
+      await db.query(
+        `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+         where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`,
+      )
+    ).rows.map((r) => r.relname);
+    assert.deepEqual(noRls, [], 'every public table has RLS enabled');
+    await db.exec('set role authenticated');
+    try {
+      for (const table of noPolicy) {
+        const seen = await scalar(`select count(*)::int from public.${table}`).catch(
+          (error) => {
+            if (/permission denied/.test(error.message)) return 0;
+            throw error;
+          },
+        );
+        assert.equal(seen, 0, `${table} is visible to a signed-in user`);
+      }
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log(
+      'PASS: server-only tables match the documented list and stay hidden (HP-041)',
+    );
+    // HP-042: every foreign key has a covering index except the accepted
+    // admin/billing ones listed in 20261219000200_foreign_key_indexes.sql.
+    const ACCEPTED_UNINDEXED = [
+      'admin_support_notes.admin_user_id',
+      'billing_history.subscription_id',
+      'entitlement_overrides.created_by',
+      'feature_flags.updated_by',
+      'payment_requests.transaction_id',
+      'subscription_events.subscription_id',
+      'subscriptions.plan_id',
+      'usage_adjustments.created_by',
+    ];
+    const unindexed = (
+      await db.query(
+        `select c.conrelid::regclass::text || '.' || a.attname as fk
+         from pg_constraint c
+         join pg_namespace n on n.oid = c.connamespace and n.nspname = 'public'
+         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+         where c.contype = 'f' and array_length(c.conkey, 1) = 1
+           and not exists (
+             select 1 from pg_index i
+             where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1])
+         order by 1`,
+      )
+    ).rows.map((r) => r.fk.replace(/^public\./, ''));
+    assert.deepEqual(
+      unindexed,
+      ACCEPTED_UNINDEXED,
+      'a foreign key lacks a covering index (HP-042)',
+    );
+    console.log(
+      'PASS: foreign keys are indexed except the accepted admin/billing list (HP-042)',
+    );
   }
 } finally {
   await db.close();

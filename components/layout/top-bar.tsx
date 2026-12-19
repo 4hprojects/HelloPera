@@ -4,6 +4,7 @@ import { TextField } from '@/components/ui/field';
 import { AppLogo } from '@/components/brand/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { PrivacyToggle } from '@/components/privacy/privacy-toggle';
 import { NavDrawer } from '@/components/navigation/nav-drawer';
 import type { NavItem } from '@/lib/constants/navigation';
 
@@ -45,7 +46,7 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
+      <div className="flex h-16 items-center gap-2 px-4 sm:gap-3 sm:px-6">
         <NavDrawer items={nav.items} user={nav.user} footer={nav.footer} />
 
         {/* The rail carries the wordmark on desktop; on mobile it is hidden,
@@ -57,7 +58,7 @@ export function TopBar({
         <form
           action="/transactions"
           method="get"
-          className="min-w-0 flex-1"
+          className="hidden min-w-0 flex-1 sm:block"
           role="search"
         >
           {/*
@@ -83,6 +84,12 @@ export function TopBar({
           />
         </form>
 
+        {/* Below `sm` the bar holds menu, logo, privacy, bell and account:
+            at 360px there is no room left for a usable search box, which had
+            shrunk to 24px and overflowed onto the privacy button. Phones
+            search from the Transactions page, one tap away in the bottom nav. */}
+        <span className="flex-1 sm:hidden" aria-hidden="true" />
+
         {/* At phone width the bar is already search + bell + account. The
             same control sits in Settings, which is where the mobile bar's
             "More" tab lands. */}
@@ -90,9 +97,11 @@ export function TopBar({
           <ThemeToggle />
         </div>
 
+        <PrivacyToggle />
+
         <Link
           href="/notifications"
-          className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-text-muted hover:text-text"
+          className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-muted hover:text-text"
         >
           <BellIcon size={19} />
           <span className="sr-only">
@@ -108,7 +117,7 @@ export function TopBar({
           ) : null}
         </Link>
 
-        <Link href="/settings" className="inline-flex rounded-full">
+        <Link href="/settings" className="inline-flex shrink-0 rounded-full">
           <Avatar name={displayName} size={40} />
           <span className="sr-only">Account settings for {displayName}</span>
         </Link>

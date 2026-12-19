@@ -16,6 +16,8 @@ export type NavItem = {
   placeholder?: boolean;
   /** Phase that makes this route real. */
   phase?: string;
+  /** Shown only while this `feature_flags` key is on (HP-048 onward). */
+  flag?: string;
 };
 
 export const publicNav: NavItem[] = [
@@ -34,6 +36,8 @@ export const appNav: NavItem[] = [
   { label: 'Expected income', href: '/expected-income', icon: 'calendar' },
   { label: 'Documents', href: '/documents', icon: 'documents' },
   { label: 'Recurring', href: '/recurring', icon: 'calendar' },
+  { label: 'Budgets', href: '/budgets', icon: 'wallet', flag: 'budgets_enabled' },
+  { label: 'Goals', href: '/goals', icon: 'wallet', flag: 'savings_goals_enabled' },
   { label: 'Forecast', href: '/forecast', icon: 'analytics' },
   { label: 'Analytics', href: '/analytics', icon: 'analytics' },
   /**
@@ -73,6 +77,8 @@ export const mobileMoreNav: NavItem[] = [
   { label: 'Receivables', href: '/receivables', icon: 'receivables' },
   { label: 'Expected income', href: '/expected-income', icon: 'income' },
   { label: 'Recurring', href: '/recurring', icon: 'calendar' },
+  { label: 'Budgets', href: '/budgets', icon: 'wallet', flag: 'budgets_enabled' },
+  { label: 'Goals', href: '/goals', icon: 'wallet', flag: 'savings_goals_enabled' },
   { label: 'Forecast', href: '/forecast', icon: 'analytics' },
   { label: 'Assistant', href: '/assistant', icon: 'analytics' },
   { label: 'Notifications', href: '/notifications', icon: 'calendar' },
@@ -93,3 +99,15 @@ export const adminNav: NavItem[] = [
   { label: 'System', href: '/admin/system' },
   { label: 'Audit', href: '/admin/audit' },
 ];
+
+/** Drop items whose flag is off. One read per distinct flag, all at once. */
+export async function withFlags(
+  items: readonly NavItem[],
+  isEnabled: (key: string) => Promise<boolean>,
+): Promise<NavItem[]> {
+  const keys = [...new Set(items.flatMap((i) => (i.flag ? [i.flag] : [])))];
+  const on = new Map(
+    await Promise.all(keys.map(async (k) => [k, await isEnabled(k)] as const)),
+  );
+  return items.filter((i) => !i.flag || on.get(i.flag) === true);
+}

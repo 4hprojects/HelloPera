@@ -76,6 +76,12 @@ export type CurrencyForecast = {
   totalOutflows: Money;
   points: ForecastPoint[];
   shortfall: Shortfall | null;
+  /**
+   * HP-051: the lowest closing balance in the window and the first day it
+   * occurs. Today's opening balance counts, so a window that only rises
+   * reports today.
+   */
+  lowest: { date: string; balance: Money };
   /** Every event in the window, oldest first — the §35 textual timeline. */
   timeline: ForecastEvent[];
 };
@@ -83,6 +89,8 @@ export type CurrencyForecast = {
 /** §45 — stated plainly on the page, because an unexplained projection is a guess. */
 export type ForecastAssumptions = {
   includeReceivables: boolean;
+  /** HP-051: false when the user asked to see the forecast without expected income. */
+  includeExpectedIncome: boolean;
   /** Names of the liquid accounts the opening balance came from. */
   liquidAccounts: string[];
   /** Accounts deliberately left out, and why. */

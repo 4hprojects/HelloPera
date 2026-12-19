@@ -36,6 +36,11 @@ describe('transaction error messages', () => {
     ['TRANSACTION_VOIDED', /voided transaction cannot be edited/],
     ['TRANSACTION_NOT_EDITABLE', /Opening balances cannot be edited/],
     ['AMOUNT_NOT_POSITIVE', /greater than zero/],
+    ['REFUND_EXCEEDS_ORIGINAL', /more than it cost/],
+    ['REFUND_ORIGINAL_NOT_REFUNDABLE', /confirmed expense/],
+    ['REFUND_ORIGINAL_NOT_FOUND', /purchase is unavailable/],
+    ['REFUND_CURRENCY_MISMATCH', /same currency/],
+    ['REFUND_LINK_REQUIRES_REFUND', /Only a refund/],
     ['something unexpected', /could not save this transaction/],
   ])('%s', async (code, message) => {
     m.error = { message: `ERROR: ${code}` };

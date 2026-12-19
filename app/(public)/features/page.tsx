@@ -44,6 +44,21 @@ const features = [
     body: 'Model regular income and bills, and project your balance forward.',
   },
   {
+    title: 'Budgets and savings goals',
+    availability: 'Available',
+    body: 'Plan monthly spending per category and set money aside for goals. Setting aside never moves money or counts it twice.',
+  },
+  {
+    title: 'Statement reconciliation',
+    availability: 'Available',
+    body: 'Compare an account with your bank, e-wallet or card statement. Any adjustment is a visible entry with your reason.',
+  },
+  {
+    title: 'Privacy mode',
+    availability: 'Available',
+    body: 'Hide every amount on screen with one tap when someone is looking over your shoulder.',
+  },
+  {
     title: 'Reminders',
     availability: 'In-app',
     body: 'Check reminders inside HelloPera for bills, late receivables, and projected shortfalls. Device push is not enabled at launch.',
