@@ -349,3 +349,25 @@ export const setBudgetSchema = z.object({
   amount: z.preprocess(blankToUndefined, positiveAmount.optional()),
   currencyCode,
 });
+
+/** HP-049 savings goals. */
+export const createGoalSchema = z.object({
+  requestId: z.string().uuid('Reload this page before saving.'),
+  accountId: z.string().uuid('Choose the account where you keep this money.'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name the goal.')
+    .max(80, 'Keep the name under 80 characters.'),
+  target: positiveAmount,
+  targetDate: z.preprocess(blankToUndefined, isoDate.optional()),
+});
+
+export const allocateGoalSchema = z.object({
+  requestId: z.string().uuid('Reload this page before saving.'),
+  goalId: z.string().uuid(),
+  amount: positiveAmount,
+  direction: z.enum(['add', 'withdraw']),
+});
+
+export const archiveGoalSchema = z.object({ goalId: z.string().uuid() });

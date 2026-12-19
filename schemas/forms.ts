@@ -84,6 +84,11 @@ export const FORMS = {
   budgets: {
     setBudget: formSchema(['categoryId', 'month', 'amount', 'currencyCode']),
   },
+  goals: {
+    createGoal: formSchema(['requestId', 'accountId', 'name', 'target', 'targetDate']),
+    allocateToGoal: formSchema(['requestId', 'goalId', 'amount', 'direction']),
+    archiveGoal: formSchema(['goalId']),
+  },
   finance: {
     createAccount: formSchema([
       'requestId',

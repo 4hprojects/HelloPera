@@ -752,6 +752,12 @@ These tables have RLS enabled and **no policy on purpose**. With no policy, Post
 
 Writes go only through `set_budget(user, category, currency, month, amount)`, which is service-role only. It accepts only active categories that are system or the caller's own, of type `expense` or `both`, with an amount above zero to two decimals. RLS allows the owner to read their own rows. Deletion and freeze triggers apply. The `budgets_enabled` flag hides the page and menu entry.
 
+## Savings goals (HP-049)
+
+`savings_goals` sets a target, and optionally a date, for money kept in one asset account. `goal_allocations` is an append-only list of earmarks against it. A negative amount is a release. Progress is the sum of a goal's allocations. Allocating posts no transaction and moves no money, so balances, net worth and cash flow never change. That is how goals avoid double counting.
+
+`allocate_to_goal` locks the account row. It refuses an allocation larger than the account balance minus everything already earmarked there for active goals (`GOAL_EXCEEDS_AVAILABLE`), and any release larger than the goal holds (`GOAL_WITHDRAW_EXCEEDS_SAVED`). Spending can later push the balance below the earmarks. The ledger allows it, and the Goals page shows the account as short. Archiving a goal releases its earmarks. Every write is a service-role RPC with a request id. RLS allows the owner to read their own rows. Deletion and freeze triggers apply. The export includes `budgets`, `savings_goals` and `goal_allocations`. The `savings_goals_enabled` flag hides the page.
+
 ## Creation Order
 
 ```text

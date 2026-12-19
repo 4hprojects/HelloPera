@@ -37,6 +37,7 @@ export const appNav: NavItem[] = [
   { label: 'Documents', href: '/documents', icon: 'documents' },
   { label: 'Recurring', href: '/recurring', icon: 'calendar' },
   { label: 'Budgets', href: '/budgets', icon: 'wallet', flag: 'budgets_enabled' },
+  { label: 'Goals', href: '/goals', icon: 'wallet', flag: 'savings_goals_enabled' },
   { label: 'Forecast', href: '/forecast', icon: 'analytics' },
   { label: 'Analytics', href: '/analytics', icon: 'analytics' },
   /**
@@ -77,6 +78,7 @@ export const mobileMoreNav: NavItem[] = [
   { label: 'Expected income', href: '/expected-income', icon: 'income' },
   { label: 'Recurring', href: '/recurring', icon: 'calendar' },
   { label: 'Budgets', href: '/budgets', icon: 'wallet', flag: 'budgets_enabled' },
+  { label: 'Goals', href: '/goals', icon: 'wallet', flag: 'savings_goals_enabled' },
   { label: 'Forecast', href: '/forecast', icon: 'analytics' },
   { label: 'Assistant', href: '/assistant', icon: 'analytics' },
   { label: 'Notifications', href: '/notifications', icon: 'calendar' },

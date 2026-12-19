@@ -78,7 +78,10 @@ describe('adminAction correlation (HP-026)', () => {
   });
 
   it('keeps database refusals as plain messages', async () => {
-    m.rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: 'SELF_TARGET' } });
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'P0001', message: 'SELF_TARGET' },
+    });
     const failure = await adminAction(params as never).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(AdminActionError);
   });

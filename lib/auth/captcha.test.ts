@@ -31,7 +31,13 @@ describe('strict auth forms accept the Turnstile field', () => {
       [FORMS.auth.requestPasswordReset, { email: 'a@example.test' }],
       [
         FORMS.auth.registerWithEmail,
-        { firstName: 'A', lastName: 'B', email: 'a@example.test', password: 'x', confirmPassword: 'x' },
+        {
+          firstName: 'A',
+          lastName: 'B',
+          email: 'a@example.test',
+          password: 'x',
+          confirmPassword: 'x',
+        },
       ],
       [FORMS.account.deleteAccount, { password: 'x', confirmation: 'DELETE' }],
     ] as const;

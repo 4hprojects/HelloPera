@@ -2023,6 +2023,98 @@ try {
     console.log('PASS: budgets upsert per month, validate category and amount, freeze, and stay private (HP-048)');
   }
   {
+    // HP-049: savings goals are earmarks of money already in one asset account.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'goal@example.test'),($2,'goal-b@example.test')",
+      [u, other],
+    );
+    const bank = await scalar("select public.create_account($1,'Goal bank','bank','asset','PHP',10000)", [u]);
+    const card = await scalar("select public.create_account($1,'Goal card','credit_card','liability','PHP',0)", [u]);
+    const theirs = await scalar("select public.create_account($1,'Their bank','bank','asset','PHP',500)", [other]);
+    const fails = (promise, code) => assert.rejects(promise, (e) => e.message.includes(code), code);
+    const goal = (key, account, name, target, user = u) =>
+      scalar('select public.create_savings_goal($1,$2,$3,$4,$5::numeric,null)', [user, key, account, name, target]);
+    const allocate = (key, goalId, amount, user = u) =>
+      db
+        .query('select public.allocate_to_goal($1,$2,$3,$4::numeric,null) as r', [user, key, goalId, amount])
+        .then((r) => r.rows[0].r);
+    const balance = () => scalar('select current_balance::text from public.accounts where id=$1', [bank]);
+    const txCount = () => scalar('select count(*)::int from public.transactions where user_id=$1', [u]);
+
+    const key = randomUUID();
+    const trip = await goal(key, bank, 'Boracay trip', '8000.00');
+    assert.equal(await goal(key, bank, 'Boracay trip', '8000.00'), trip, 'create replays by request id');
+    const fund = await goal(randomUUID(), bank, 'Emergency fund', '50000.00');
+    await fails(goal(randomUUID(), card, 'Card goal', '10'), 'GOAL_ACCOUNT_NOT_ASSET');
+    await fails(goal(randomUUID(), theirs, 'Not mine', '10'), 'ACCOUNT_NOT_FOUND');
+    await fails(goal(randomUUID(), bank, '   ', '10'), 'GOAL_INVALID_NAME');
+    await fails(goal(randomUUID(), bank, 'Zero', '0'), 'GOAL_INVALID_AMOUNT');
+
+    // Earmarking moves no money and posts nothing.
+    const before = [await balance(), await txCount()];
+    const a = randomUUID();
+    assert.equal((await allocate(a, trip, '6000.00')).allocated, '6000.00');
+    assert.equal((await allocate(a, trip, '6000.00')).replayed, true);
+    await fails(allocate(a, trip, '6000.01'), 'REQUEST_ALREADY_USED');
+    assert.deepEqual([await balance(), await txCount()], before, 'an allocation is not a transaction');
+
+    // The same peso cannot be earmarked twice across goals on one account.
+    await fails(allocate(randomUUID(), fund, '4000.01'), 'GOAL_EXCEEDS_AVAILABLE');
+    await allocate(randomUUID(), fund, '4000.00');
+    await fails(allocate(randomUUID(), trip, '0.01'), 'GOAL_EXCEEDS_AVAILABLE');
+
+    // Withdrawals cannot go below zero; archiving releases the earmark.
+    await fails(allocate(randomUUID(), trip, '-6000.01'), 'GOAL_WITHDRAW_EXCEEDS_SAVED');
+    assert.equal((await allocate(randomUUID(), trip, '-1000.00')).allocated, '5000.00');
+    await scalar('select public.archive_savings_goal($1,$2)', [u, fund]);
+    await fails(allocate(randomUUID(), fund, '1'), 'GOAL_ARCHIVED');
+    assert.equal((await allocate(randomUUID(), trip, '5000.00')).allocated, '10000.00', 'archived earmarks are released');
+
+    // Spending below the earmarked total is allowed: recorded life wins, the UI shows underfunded.
+    await scalar("select public.create_transaction($1,'expense',2500,'PHP',current_date,$2)", [u, bank]);
+    assert.equal(await balance(), '7500.00');
+    await fails(allocate(randomUUID(), trip, '0.01'), 'GOAL_EXCEEDS_AVAILABLE');
+
+    await scalar("select public.update_savings_goal($1,$2,'Boracay + Siargao',12000,'2027-04-01')", [u, trip]);
+    await fails(db.query("select public.update_savings_goal($1,$2,'x',1,null)", [other, trip]), 'GOAL_NOT_FOUND');
+    await fails(allocate(randomUUID(), trip, '1', other), 'GOAL_NOT_FOUND');
+
+    // Private to the owner, read-only to the browser, exported.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      const mine = (await db.query('select public.export_financial_snapshot() as e')).rows[0].e;
+      assert.equal(mine.savings_goals.length, 2);
+      assert.equal(mine.goal_allocations.length, 4); // replays insert nothing
+      assert.equal(typeof mine.goal_allocations[0].amount, 'string');
+      assert.ok(Array.isArray(mine.budgets), 'export carries budgets');
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.savings_goals'), 0);
+      assert.equal(await scalar('select count(*)::int from public.goal_allocations'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.goal_allocations(user_id,goal_id,request_id,amount) values($1,$2,$3,1)",
+          [other, trip, randomUUID()],
+        ),
+        /permission denied/,
+      );
+      await assert.rejects(allocate(randomUUID(), trip, '1', other), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+
+    await db.query("update public.feature_flags set enabled=false where key='financial_writes_enabled'");
+    try {
+      await fails(allocate(randomUUID(), trip, '-1'), 'FINANCIAL_WRITES_DISABLED');
+    } finally {
+      await db.query("update public.feature_flags set enabled=true where key='financial_writes_enabled'");
+    }
+    console.log('PASS: savings goals earmark without moving money, never double-count, release on archive, and stay private (HP-049)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (

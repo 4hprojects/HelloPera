@@ -98,7 +98,10 @@ const EXTRACTION_TOOL: Anthropic.Tool = {
             },
             direction: { type: ['string', 'null'], enum: ['expense', 'income', null] },
             name: { type: ['string', 'null'] },
-            amount: { type: ['string', 'null'], description: 'Plain decimal, e.g. "1234.56"' },
+            amount: {
+              type: ['string', 'null'],
+              description: 'Plain decimal, e.g. "1234.56"',
+            },
             date: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
             description: { type: ['string', 'null'] },
             categorySuggestion: { type: ['string', 'null'] },

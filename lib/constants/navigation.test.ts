@@ -6,7 +6,7 @@ describe('withFlags', () => {
     const reads: string[] = [];
     const off = await withFlags(appNav, async (k) => (reads.push(k), false));
     expect(off.map((i) => i.href)).not.toContain('/budgets');
-    expect(reads).toEqual(['budgets_enabled']);
+    expect(reads).toEqual(['budgets_enabled', 'savings_goals_enabled']);
     const on = await withFlags(mobileMoreNav, async () => true);
     expect(on.map((i) => i.href)).toContain('/budgets');
   });

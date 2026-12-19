@@ -156,7 +156,11 @@ export async function adminAction(
     throw new AdminChangeFailedError(correlationId.slice(0, 8));
   }
 
-  log.info('admin action', { event: params.event, actor: context.user.id, correlationId });
+  log.info('admin action', {
+    event: params.event,
+    actor: context.user.id,
+    correlationId,
+  });
   return (data ?? {}) as Record<string, unknown>;
 }
 
