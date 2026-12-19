@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CAPTCHA_FIELD } from '@/lib/auth/captcha';
 import { FORMS } from './forms';
 
 /**
@@ -40,6 +41,10 @@ function actions(): Found[] {
       const reads = new Set(
         [...body.matchAll(/formData\.get\(\s*'([^']+)'\s*\)/g)].map((r) => r[1]!),
       );
+      // Imported readers: captchaFrom reads the field Turnstile's script
+      // injects. Missing it here once let the strict schemas refuse every
+      // sign-in that carried a CAPTCHA token.
+      if (/\bcaptchaFrom\(formData/.test(body)) reads.add(CAPTCHA_FIELD);
       for (const [helper, keys] of helpers) {
         if (new RegExp(`\\b${helper}\\(formData`).test(body))
           keys.forEach((k) => reads.add(k));

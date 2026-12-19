@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CAPTCHA_FIELD } from '@/lib/auth/captcha';
 import { formSchema } from '@/lib/validation/form';
 
 /**
@@ -22,7 +23,7 @@ const none = formSchema([]);
 
 export const FORMS = {
   account: {
-    deleteAccount: formSchema(['password', 'confirmation']),
+    deleteAccount: formSchema(['password', 'confirmation', CAPTCHA_FIELD]),
   },
   admin: {
     setUserStatus: formSchema(['userId', 'status', 'reason', 'confirmation']),
@@ -45,9 +46,11 @@ export const FORMS = {
       'email',
       'password',
       'confirmPassword',
+      CAPTCHA_FIELD,
     ]),
-    loginWithEmail: formSchema(['email', 'password']),
-    requestPasswordReset: formSchema(['email']),
+    // CAPTCHA_FIELD is the hidden input Cloudflare's Turnstile script adds.
+    loginWithEmail: formSchema(['email', 'password', CAPTCHA_FIELD]),
+    requestPasswordReset: formSchema(['email', CAPTCHA_FIELD]),
     resetPassword: formSchema(['password', 'confirmPassword']),
     updateProfile: formSchema(['firstName', 'lastName', 'timezone', 'defaultCurrency']),
   },
