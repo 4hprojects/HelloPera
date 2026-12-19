@@ -124,6 +124,30 @@ try {
       Number(derived) === Number(balance),
     `${okCount}/12 ok, stored ${balance}, derived ${derived}, expected ${expectedBalance}`,
   );
+
+  // HP-045: refunds of one purchase raced from 6 sessions. Each asks for
+  // 30.00 of a 100.00 purchase, so at most 3 can succeed.
+  const purchase = await one(
+    `select public.create_transaction('${userId}','expense',100.00,'PHP',current_date,'${account}')`,
+  );
+  const refunds = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      psql(
+        `select public.create_transaction('${userId}','refund',30.00,'PHP',current_date,null,'${account}',null,null,null,null,null,'${purchase}')`,
+      ),
+    ),
+  );
+  const refunded = await one(
+    `select coalesce(sum(amount),0)::text from public.transactions where refund_of_transaction_id='${purchase}'`,
+  );
+  const refusedOk = refunds
+    .filter((r) => r.code !== 0)
+    .every((r) => r.err.includes('REFUND_EXCEEDS_ORIGINAL'));
+  record(
+    'HP-045 concurrent refunds never exceed the purchase',
+    Number(refunded) === 90 && refusedOk,
+    `${refunds.filter((r) => r.code === 0).length}/6 accepted, refunded ${refunded} of 100.00`,
+  );
 } finally {
   const cleanup = await psql(`delete from auth.users where id='${userId}'`);
   const left = await psql(
@@ -134,4 +158,4 @@ try {
   );
 }
 
-assert.ok(results.length === 3 && results.every((r) => r.ok), 'probe failed');
+assert.ok(results.length === 4 && results.every((r) => r.ok), 'probe failed');

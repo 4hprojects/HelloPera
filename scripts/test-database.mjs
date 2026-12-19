@@ -1601,6 +1601,208 @@ try {
     );
   }
   {
+    // HP-045: the financial acceptance matrix (to do/12-financial-correctness.md).
+    // One synthetic user, real RPCs, balances checked after every scenario.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'matrix@example.test'),($2,'matrix-b@example.test')",
+      [u, other],
+    );
+    const acct = (name, type, nature, opening = 0) =>
+      scalar('select public.create_account($1,$2,$3,$4,$5,$6)', [
+        u,
+        name,
+        type,
+        nature,
+        'PHP',
+        opening,
+      ]);
+    const tx = (type, amount, src, dst, opts = {}) =>
+      scalar(
+        `select public.create_transaction($1,$2,$3,'PHP','2026-12-19',$4,$5,null,$6,$7,null,null,$8)`,
+        [
+          u,
+          type,
+          amount,
+          src,
+          dst,
+          opts.direction ?? null,
+          opts.merchant ?? null,
+          opts.refundOf ?? null,
+        ],
+      );
+    const bal = async (id) =>
+      String(
+        await scalar('select current_balance::text from public.accounts where id=$1', [
+          id,
+        ]),
+      );
+    const fails = async (sql, params, code) => {
+      await assert.rejects(db.query(sql, params), (e) => e.message.includes(code), code);
+    };
+
+    // Opening balance: an opening_balance entry, never income.
+    const bank = await acct('Matrix bank', 'bank', 'asset', 10000);
+    const gcash = await acct('Matrix GCash', 'gcash', 'asset');
+    const cash = await acct('Matrix cash', 'cash', 'asset');
+    const card = await acct('Matrix card', 'credit_card', 'liability');
+    const loan = await acct('Matrix loan', 'loan', 'liability');
+    assert.equal(
+      await scalar(
+        "select string_agg(type,',') from public.transactions where user_id=$1 and destination_account_id=$2",
+        [u, bank],
+      ),
+      'opening_balance',
+    );
+    assert.equal(await bal(bank), '10000.00');
+
+    // Bank to e-wallet with a fee; ATM withdrawal. Transfers move assets; the
+    // fee is its own expense; nothing is counted as income.
+    await tx('transfer', '1000.00', bank, gcash);
+    await tx('expense', '15.00', bank, null, { merchant: 'Transfer fee' });
+    await tx('transfer', '2000.00', bank, cash);
+    assert.deepEqual(
+      [await bal(bank), await bal(gcash), await bal(cash)],
+      ['6985.00', '1000.00', '2000.00'],
+    );
+
+    // Credit card: a purchase raises the liability and is spending; the
+    // repayment is a transfer that lowers both sides; interest is separate.
+    const purchase = await tx('expense', '500.00', card, null, { merchant: 'Groceries' });
+    await tx('transfer', '500.00', bank, card);
+    await tx('expense', '30.00', card, null, { merchant: 'Card interest' });
+    assert.deepEqual([await bal(card), await bal(bank)], ['30.00', '6485.00']);
+
+    // Loan: proceeds raise asset and liability; principal lowers both;
+    // interest is an expense from the paying account.
+    await tx('transfer', '20000.00', loan, bank);
+    await tx('transfer', '1500.00', bank, loan);
+    await tx('expense', '200.00', bank, null, { merchant: 'Loan interest' });
+    assert.deepEqual([await bal(loan), await bal(bank)], ['18500.00', '24785.00']);
+
+    // Income cannot land in a liability (it would read as debt reduction).
+    await fails(
+      `select public.create_transaction($1,'income',100,'PHP','2026-12-19',null,$2)`,
+      [u, card],
+      'INCOME',
+    );
+
+    // Refunds: linked to this user's confirmed expense, capped at the original,
+    // and a card refund lowers the liability.
+    await tx('refund', '150.00', null, card, { refundOf: purchase });
+    assert.equal(await bal(card), '-120.00');
+    await fails(
+      `select public.create_transaction($1,'refund',360.01,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, card, purchase],
+      'REFUND_EXCEEDS_ORIGINAL',
+    );
+    await tx('refund', '350.00', null, card, { refundOf: purchase });
+    await fails(
+      `select public.create_transaction($1,'refund',0.01,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, card, purchase],
+      'REFUND_EXCEEDS_ORIGINAL',
+    );
+    const salary = await tx('income', '5000.00', null, bank);
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, salary],
+      'REFUND_ORIGINAL_NOT_REFUNDABLE',
+    );
+    await fails(
+      `select public.create_transaction($1,'expense',1,'PHP','2026-12-19',$2,null,null,null,null,null,null,$3)`,
+      [u, bank, purchase],
+      'REFUND_LINK_REQUIRES_REFUND',
+    );
+    const theirAccount = await scalar(
+      "select public.create_account($1,'B wallet','cash','asset','PHP',100)",
+      [other],
+    );
+    const theirs = await scalar(
+      `select public.create_transaction($1,'expense',50,'PHP','2026-12-19',$2)`,
+      [other, theirAccount],
+    );
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, theirs],
+      'REFUND_ORIGINAL_NOT_FOUND',
+    );
+
+    // Void restores balances, and a voided expense cannot be refunded.
+    const fee = await scalar(
+      "select id from public.transactions where user_id=$1 and merchant_name='Transfer fee'",
+      [u],
+    );
+    const before = Number(await bal(bank));
+    await db.query("select public.void_transaction($1,$2,'matrix')", [u, fee]);
+    assert.equal(Number(await bal(bank)), before + 15);
+    await fails(
+      `select public.create_transaction($1,'refund',1,'PHP','2026-12-19',null,$2,null,null,null,null,null,$3)`,
+      [u, bank, fee],
+      'REFUND_ORIGINAL_NOT_REFUNDABLE',
+    );
+
+    // Bills and expected income are not cash until settled; a partial
+    // receivable collection keeps the remainder outstanding.
+    const beforeBill = await bal(bank);
+    const bill = await scalar(
+      "insert into public.bills(user_id,provider_name,amount,currency_code,due_date) values($1,'Meralco',2400,'PHP','2026-12-28') returning id",
+      [u],
+    );
+    assert.equal(await bal(bank), beforeBill, 'an unpaid bill moves no cash');
+    await db.query(
+      "select public.record_obligation_payment($1,$2,'bill',$3,1000,$4,'2026-12-19')",
+      [u, randomUUID(), bill, bank],
+    );
+    assert.equal(
+      await scalar('select status from public.bills where id=$1', [bill]),
+      'partially_paid',
+    );
+    assert.equal(Number(await bal(bank)), Number(beforeBill) - 1000);
+    const lent = await scalar(
+      "insert into public.receivables(user_id,party_name,amount,currency_code,due_date) values($1,'Utang ni Ben',3000,'PHP','2027-01-15') returning id",
+      [u],
+    );
+    await db.query(
+      "select public.record_obligation_payment($1,$2,'receivable',$3,1200,$4,'2026-12-19')",
+      [u, randomUUID(), lent, cash],
+    );
+    assert.equal(
+      await scalar('select status from public.receivables where id=$1', [lent]),
+      'partially_paid',
+    );
+    assert.equal(await bal(cash), '3200.00');
+
+    // Archived accounts refuse new entries; history stays.
+    await db.query('update public.accounts set is_archived=true where id=$1', [gcash]);
+    await fails(
+      `select public.create_transaction($1,'expense',1,'PHP','2026-12-19',$2)`,
+      [u, gcash],
+      'ACCOUNT_ARCHIVED',
+    );
+    assert.equal(await bal(gcash), '1000.00');
+
+    // Every cached balance equals the ledger, and the integrity checks agree.
+    assert.equal(
+      await scalar(
+        'select count(*)::int from public.check_balance_integrity($1) where cached is distinct from derived',
+        [u],
+      ),
+      0,
+      'cached balances match derived balances',
+    );
+    assert.equal(
+      await scalar('select count(*)::int from public.financial_integrity_findings($1)', [
+        u,
+      ]),
+      0,
+      'no integrity findings for the matrix user',
+    );
+    console.log(
+      'PASS: financial acceptance matrix: transfers, credit, loans, refunds, settlement, archive (HP-045)',
+    );
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (
@@ -1630,7 +1832,11 @@ try {
            and has_function_privilege('authenticated',p.oid,'execute')`,
       )
     ).rows.map((r) => r.proname);
-    assert.deepEqual(definerExec, [], 'authenticated must not execute SECURITY DEFINER functions');
+    assert.deepEqual(
+      definerExec,
+      [],
+      'authenticated must not execute SECURITY DEFINER functions',
+    );
     const unpinned = (
       await db.query(
         `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -1652,13 +1858,25 @@ try {
       'handle_new_user still creates the profile',
     );
     console.log('PASS: browser roles hold no write privileges on public tables or views');
-    console.log('PASS: no public function is anon-callable; definer functions are service-only (HP-039)');
+    console.log(
+      'PASS: no public function is anon-callable; definer functions are service-only (HP-039)',
+    );
     // HP-041: deny-by-default tables are a documented list, not an accident.
     const SERVER_ONLY = [
-      'admin_support_notes', 'ai_usage_logs', 'billing_customers', 'deletion_challenges',
-      'entitlement_overrides', 'feature_flags', 'financial_write_requests', 'job_runs',
-      'payment_requests', 'push_subscriptions', 'rate_limits', 'schema_migrations',
-      'subscription_events', 'usage_adjustments',
+      'admin_support_notes',
+      'ai_usage_logs',
+      'billing_customers',
+      'deletion_challenges',
+      'entitlement_overrides',
+      'feature_flags',
+      'financial_write_requests',
+      'job_runs',
+      'payment_requests',
+      'push_subscriptions',
+      'rate_limits',
+      'schema_migrations',
+      'subscription_events',
+      'usage_adjustments',
     ];
     const noPolicy = (
       await db.query(
@@ -1685,23 +1903,31 @@ try {
     await db.exec('set role authenticated');
     try {
       for (const table of noPolicy) {
-        const seen = await scalar(`select count(*)::int from public.${table}`).catch((error) => {
-          if (/permission denied/.test(error.message)) return 0;
-          throw error;
-        });
+        const seen = await scalar(`select count(*)::int from public.${table}`).catch(
+          (error) => {
+            if (/permission denied/.test(error.message)) return 0;
+            throw error;
+          },
+        );
         assert.equal(seen, 0, `${table} is visible to a signed-in user`);
       }
     } finally {
       await db.exec('reset role');
     }
-    console.log('PASS: server-only tables match the documented list and stay hidden (HP-041)');
+    console.log(
+      'PASS: server-only tables match the documented list and stay hidden (HP-041)',
+    );
     // HP-042: every foreign key has a covering index except the accepted
     // admin/billing ones listed in 20261219000200_foreign_key_indexes.sql.
     const ACCEPTED_UNINDEXED = [
-      'admin_support_notes.admin_user_id', 'billing_history.subscription_id',
-      'entitlement_overrides.created_by', 'feature_flags.updated_by',
-      'payment_requests.transaction_id', 'subscription_events.subscription_id',
-      'subscriptions.plan_id', 'usage_adjustments.created_by',
+      'admin_support_notes.admin_user_id',
+      'billing_history.subscription_id',
+      'entitlement_overrides.created_by',
+      'feature_flags.updated_by',
+      'payment_requests.transaction_id',
+      'subscription_events.subscription_id',
+      'subscriptions.plan_id',
+      'usage_adjustments.created_by',
     ];
     const unindexed = (
       await db.query(
@@ -1716,8 +1942,14 @@ try {
          order by 1`,
       )
     ).rows.map((r) => r.fk.replace(/^public\./, ''));
-    assert.deepEqual(unindexed, ACCEPTED_UNINDEXED, 'a foreign key lacks a covering index (HP-042)');
-    console.log('PASS: foreign keys are indexed except the accepted admin/billing list (HP-042)');
+    assert.deepEqual(
+      unindexed,
+      ACCEPTED_UNINDEXED,
+      'a foreign key lacks a covering index (HP-042)',
+    );
+    console.log(
+      'PASS: foreign keys are indexed except the accepted admin/billing list (HP-042)',
+    );
   }
 } finally {
   await db.close();

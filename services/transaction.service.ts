@@ -133,6 +133,21 @@ function friendlyError(message: string): string {
   // started before the switch was flipped.
   if (message.includes('FINANCIAL_WRITES_DISABLED'))
     return new WritesDisabledError().message;
+  // HP-045 refund links. Before CURRENCY_MISMATCH, which is a substring of
+  // REFUND_CURRENCY_MISMATCH.
+  if (message.includes('REFUND_EXCEEDS_ORIGINAL')) {
+    return 'Refunds of this purchase would add up to more than it cost.';
+  }
+  if (message.includes('REFUND_ORIGINAL_NOT_REFUNDABLE')) {
+    return 'Only a confirmed expense can be refunded.';
+  }
+  if (message.includes('REFUND_ORIGINAL_NOT_FOUND')) return 'That purchase is unavailable.';
+  if (message.includes('REFUND_CURRENCY_MISMATCH')) {
+    return 'A refund must be in the same currency as the purchase.';
+  }
+  if (message.includes('REFUND_LINK_REQUIRES_REFUND')) {
+    return 'Only a refund can be linked to a purchase.';
+  }
   if (message.includes('ACCOUNT_NOT_FOUND')) return 'That account is unavailable.';
   if (message.includes('ACCOUNT_ARCHIVED')) return 'That account is archived.';
   if (message.includes('CURRENCY_MISMATCH')) {
