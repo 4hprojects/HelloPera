@@ -33,7 +33,7 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-019 | P1 | blocked external | OA-003 |
 | HP-020–023 | P3 | deferred | Providers stay off by design |
 | HP-024 | P2 | verified | Local e2e |
-| HP-025 | P1 | under validation | DB trigger freeze local; hosted check pending |
+| HP-025 | P1 | verified | Hosted rolled-back probe on staging with the freeze on: create_transaction, a direct bills insert and reconcile_account all refused with FINANCIAL_WRITES_DISABLED; balance unchanged; flag restored |
 | HP-026 | P1 | verified | Atomic change+audit (DB suite, injected failure rolls back). Correlation id in audit metadata and log lines, plus a reference in the failure message (`lib/auth/admin.test.ts`). Hosted rolled-back probe on staging: audit row carries correlation and reason. |
 | HP-027 | P0 | under validation | Dec: strict-schema regression fixed (`cf72676`). Dashboard check is OA-004. |
 | HP-028–030 | P0 | verified | Local; HP-030 trigger present on staging |
@@ -49,7 +49,8 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-044 | P2 | in progress | Docs, migrations and counts reconciliation |
 | HP-045 | P1 | verified | Matrix group in the DB suite. Refund-link guard (`f2de2dd`). Hosted refund race on staging: 3/6 accepted, 90.00 of 100.00. Installments, recurring, export and deletion rows are covered by existing DB groups. |
 | HP-046 | P1 | under validation | Table, RPCs, page `/accounts/[id]/reconcile`, export and audit. DB suite plus 11 action tests; hosted RPC smoke test on staging (rolled back). The browser journey needs OA-002. |
-| HP-047–053 | P2 | not started | Product scope (file 14) |
+| HP-047–052 | P2 | not started | Product scope (file 14) |
+| HP-053 | P2 | implemented, under validation | Privacy mode: per-device `hp_privacy` cookie; every money path masks to a fixed `₱•••••` with aria-label "Amount hidden", chart axis ticks included. `components/privacy/privacy.test.tsx`, `lib/privacy/server.test.ts`. Live QA on local dev against staging with a synthetic user: 93 figures on dashboard/accounts/forecast/transactions, 0 left when hidden (D-009) |
 | HP-054–057 | P2/P3 | not started | Growth, ops and privacy (file 15) |
 | HP-058–059 | P3 | deferred | Future scope; design notes only |
 | HP-060 | P3 | not started | Beta plan; recruiting is OA-008 |
