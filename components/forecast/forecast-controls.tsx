@@ -10,15 +10,20 @@ import { HORIZONS, type Horizon } from '@/types/forecast';
  * /analytics uses (PHASE-06 §58).
  */
 
-function href(
-  base: { horizon: Horizon; currency: string; includeReceivables: boolean },
-  patch: Partial<{ horizon: Horizon; currency: string; includeReceivables: boolean }>,
-): string {
+type State = {
+  horizon: Horizon;
+  currency: string;
+  includeReceivables: boolean;
+  includeExpectedIncome: boolean;
+};
+
+function href(base: State, patch: Partial<State>): string {
   const next = { ...base, ...patch };
   const params = new URLSearchParams();
   if (next.horizon !== 30) params.set('horizon', String(next.horizon));
   if (next.currency) params.set('currency', next.currency);
   if (next.includeReceivables) params.set('receivables', '1');
+  if (!next.includeExpectedIncome) params.set('income', '0');
   const qs = params.toString();
   return qs ? `/forecast?${qs}` : '/forecast';
 }
@@ -36,6 +41,7 @@ export function ForecastControls({
   currency,
   currencies,
   includeReceivables,
+  includeExpectedIncome = true,
   permittedHorizons,
   showUpgrade = false,
 }: {
@@ -43,12 +49,13 @@ export function ForecastControls({
   currency: string;
   currencies: string[];
   includeReceivables: boolean;
+  includeExpectedIncome?: boolean;
   /** PHASE-09 §24 — what this plan may select. The server enforces it too. */
   permittedHorizons?: readonly number[];
   /** Hidden while billing is disabled (§52), so no CTA leads nowhere. */
   showUpgrade?: boolean;
 }) {
-  const state = { horizon, currency, includeReceivables };
+  const state = { horizon, currency, includeReceivables, includeExpectedIncome };
   const permitted = permittedHorizons ?? HORIZONS;
 
   return (
@@ -109,6 +116,15 @@ export function ForecastControls({
         aria-pressed={includeReceivables}
       >
         {includeReceivables ? '✓ ' : ''}Include receivables
+      </Link>
+
+      {/* HP-051 — the "what if it is late" scenario for uncertain income. */}
+      <Link
+        href={href(state, { includeExpectedIncome: !includeExpectedIncome })}
+        className={pill(includeExpectedIncome)}
+        aria-pressed={includeExpectedIncome}
+      >
+        {includeExpectedIncome ? '✓ ' : ''}Include expected income
       </Link>
     </div>
   );

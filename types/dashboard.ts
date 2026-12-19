@@ -98,7 +98,15 @@ export type DashboardData = {
   upcomingBills: ObligationView[];
   openReceivables: ObligationView[];
   upcomingExpected: ObligationView[];
-  projected: { opening: Money; closing: Money } | null;
+  /**
+   * `opening` is liquid cash today (cash, bank and e-wallet assets); `lowest`
+   * is the trough of the 30-day projection (HP-050/051).
+   */
+  projected: {
+    opening: Money;
+    closing: Money;
+    lowest: { date: string; balance: Money };
+  } | null;
   /** True when the user has no accounts at all — the first-run state. */
   isEmpty: boolean;
 };

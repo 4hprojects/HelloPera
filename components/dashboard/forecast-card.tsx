@@ -14,9 +14,14 @@ import type { Money } from '@/lib/money';
 export async function ForecastCard({
   opening,
   closing,
+  lowest,
+  today,
 }: {
+  /** Liquid cash today. */
   opening: Money;
   closing: Money;
+  lowest?: { date: string; balance: Money };
+  today?: string;
 }) {
   const fmt = await moneyFormatter();
   const change = subtract(closing, opening);
@@ -32,6 +37,13 @@ export async function ForecastCard({
       className="block rounded-[var(--radius-hp)] transition-colors hover:opacity-90"
     >
       <Card>
+        <div className="mb-3 border-b border-border pb-3">
+          <CardLabel>Cash you can spend today</CardLabel>
+          <p className="hp-h3 mt-1 text-text">{fmt(opening)}</p>
+          <p className="mt-1 text-xs text-text-muted">
+            Cash, bank and e-wallet balances. Cards, loans and investments are left out.
+          </p>
+        </div>
         <CardLabel>Projected in 30 days</CardLabel>
         <p
           className={
@@ -46,6 +58,17 @@ export async function ForecastCard({
             : /* The word carries the direction, not just the sign. */
               `${falling ? 'Down' : 'Up'} ${fmt(magnitude)} from today`}
         </p>
+        {lowest && lowest.date !== today ? (
+          <p
+            className={
+              isNegative(lowest.balance)
+                ? 'mt-1 text-xs font-medium text-danger-text'
+                : 'mt-1 text-xs text-text-muted'
+            }
+          >
+            Lowest {fmt(lowest.balance)} on {lowest.date}
+          </p>
+        ) : null}
       </Card>
     </Link>
   );

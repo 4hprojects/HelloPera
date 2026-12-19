@@ -5,6 +5,7 @@ import { LineChart } from '@/components/charts/line-chart';
 import { CHART_TOKENS } from '@/components/charts/tokens';
 import { ForecastControls } from '@/components/forecast/forecast-controls';
 import { ForecastTimeline } from '@/components/forecast/forecast-timeline';
+import { ForecastCalendar } from '@/components/forecast/forecast-calendar';
 import { ForecastAssumptionsPanel } from '@/components/forecast/forecast-assumptions';
 import { requireUser } from '@/lib/auth/guards';
 import { todayInTimezone } from '@/lib/finance/obligation';
@@ -48,6 +49,7 @@ export default async function ForecastPage({
 
   const requestedHorizon = parseHorizon(first(params.horizon));
   const includeReceivables = first(params.receivables) === '1';
+  const includeExpectedIncome = first(params.income) !== '0';
   const requested = first(params.currency)?.toUpperCase();
   const today = todayInTimezone(profile.timezone);
 
@@ -66,6 +68,7 @@ export default async function ForecastPage({
     // empty page that looks like "you have nothing".
     currency: requested ?? profile.default_currency,
     includeReceivables,
+    includeExpectedIncome,
   });
 
   const { forecast, assumptions, currencies } = data;
@@ -89,6 +92,7 @@ export default async function ForecastPage({
         currency={currency}
         currencies={currencies}
         includeReceivables={includeReceivables}
+        includeExpectedIncome={includeExpectedIncome}
         permittedHorizons={permitted}
         showUpgrade={billingEnabled}
       />
@@ -108,6 +112,10 @@ export default async function ForecastPage({
             }
           >
             {fmt(forecast.closingBalance)}
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            Lowest {fmt(forecast.lowest.balance)}
+            {forecast.lowest.date === today ? ' (today)' : ` on ${forecast.lowest.date}`}
           </p>
           <p className="mt-1 text-xs text-text-muted">
             {net === 0n
@@ -164,6 +172,15 @@ export default async function ForecastPage({
               ? `Projected to fall below zero on ${forecast.shortfall.date}.`
               : undefined
           }
+        />
+      </SectionCard>
+
+      <SectionCard title="Calendar" className="mb-4">
+        <ForecastCalendar
+          points={forecast.points}
+          today={today}
+          lowestDate={forecast.lowest.date}
+          shortfallDate={forecast.shortfall?.date ?? null}
         />
       </SectionCard>
 

@@ -37,6 +37,11 @@ export type ForecastOptions = {
   currency: string;
   /** §31 — off by default; collection is the least certain input. */
   includeReceivables: boolean;
+  /**
+   * HP-051 scenario: leave expected income out, to see whether the bills
+   * are covered if that money is late. On by default; omitted means on.
+   */
+  includeExpectedIncome?: boolean;
 };
 
 /**
@@ -73,12 +78,19 @@ export async function getForecast(
   await ensureGenerated(userId);
 
   const { horizon, currency, includeReceivables } = options;
+  const includeExpectedIncome = options.includeExpectedIncome !== false;
   const end = addDays(today, horizon);
 
   const [accounts, bills, expectedIncome, receivables, events] = await Promise.all([
     listAccounts(),
     listObligations('bill', today, { onlyOpen: true, from: today, to: end }),
-    listObligations('expected_income', today, { onlyOpen: true, from: today, to: end }),
+    includeExpectedIncome
+      ? listObligations('expected_income', today, {
+          onlyOpen: true,
+          from: today,
+          to: end,
+        })
+      : Promise.resolve([]),
     includeReceivables
       ? listObligations('receivable', today, { onlyOpen: true, from: today, to: end })
       : Promise.resolve([]),
@@ -187,6 +199,7 @@ export async function getForecast(
 
   const assumptions: ForecastAssumptions = {
     includeReceivables,
+    includeExpectedIncome,
     liquidAccounts: liquid.map((a) => a.name),
     excludedAccounts: excluded,
     horizonDays: horizon,

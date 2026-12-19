@@ -16,6 +16,7 @@ export function ForecastAssumptionsPanel({
 }) {
   const {
     includeReceivables,
+    includeExpectedIncome,
     liquidAccounts,
     excludedAccounts,
     horizonDays,
@@ -28,7 +29,9 @@ export function ForecastAssumptionsPanel({
     liquidAccounts.length
       ? `Starts from your ${currency} cash balance across ${liquidAccounts.join(', ')}.`
       : `No liquid ${currency} accounts, so the balance starts at zero.`,
-    'Includes scheduled bills, expected income and recurring occurrences.',
+    includeExpectedIncome
+      ? 'Includes scheduled bills, expected income and recurring occurrences.'
+      : 'Shows what happens if expected income is late: scheduled bills and recurring occurrences count, expected income does not.',
     includeReceivables
       ? 'Receivables are included — collection is less certain than the rest.'
       : 'Receivables are excluded, because collection is less certain.',
