@@ -171,13 +171,19 @@ describe('createTransactionAction', () => {
 });
 
 describe('updateAccountAction', () => {
+  it('refuses a form that tries to set the account type', async () => {
+    m.getAccount.mockResolvedValue({ id: ACCT, type: 'loan', currency_code: 'PHP' });
+    const result = await updateAccountAction({}, form({ id: ACCT, type: 'cash', name: 'Car' }));
+    expect(result.error).toBeTruthy();
+    expect(m.updateAccountDetails).not.toHaveBeenCalled();
+  });
+
   it('reads the account type from the row, not the form', async () => {
     m.getAccount.mockResolvedValue({ id: ACCT, type: 'loan', currency_code: 'PHP' });
     await updateAccountAction(
       {},
       form({
         id: ACCT,
-        type: 'cash',
         name: 'Car',
         institutionName: 'BDO',
         paymentAmount: '450',

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAuthResult } from '@/lib/auth/guards';
 import { createSignedUrl } from '@/services/storage.service';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
 /**
@@ -12,6 +12,11 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' };
  * two minutes, so a page cached or left open would otherwise show broken
  * images. This mints one per request instead.
  */
+const paramsSchema = z.strictObject({
+  id: z.uuid(),
+  which: z.enum(['display', 'thumbnail', 'original']),
+});
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string; which: string }> },
@@ -25,14 +30,10 @@ export async function GET(
   }
   const { user } = auth.context;
 
-  const { id, which } = await context.params;
   // A malformed id would only reach the database to fail there.
-  if (
-    !UUID.test(id) ||
-    (which !== 'display' && which !== 'thumbnail' && which !== 'original')
-  ) {
-    return new NextResponse('Not found', { status: 404, headers: NO_STORE });
-  }
+  const parsed = paramsSchema.safeParse(await context.params);
+  if (!parsed.success) return new NextResponse('Not found', { status: 404, headers: NO_STORE });
+  const { id, which } = parsed.data;
 
   const url = await createSignedUrl({ userId: user.id, documentId: id, which });
   // Ownership failure and genuinely missing return the same 404: a

@@ -3,6 +3,7 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { insertOwned, type CreateOptions } from '@/services/insert-owned';
+import { assertCategoryUsable } from '@/services/category.service';
 import { fromDatabase, parseDecimal, toDecimalString, type Money } from '@/lib/money';
 import {
   displayStatus,
@@ -286,6 +287,7 @@ export async function createBill(
   input: CreateBillInput,
   options: CreateOptions = {},
 ): Promise<string> {
+  await assertCategoryUsable(input.categoryId);
   return (
     await insertOwned(
       'bills',
@@ -335,6 +337,7 @@ export async function createExpectedIncome(
   input: CreateExpectedIncomeInput,
   options: CreateOptions = {},
 ): Promise<string> {
+  await assertCategoryUsable(input.categoryId);
   return (
     await insertOwned(
       'expected_income',
@@ -398,14 +401,21 @@ export async function allocatePayment(params: {
   return data as string;
 }
 
-export async function cancelObligation(userId: string, kind: ObligationKind, id: string) {
+/** False when no row of the caller's matched: someone else's id, or none. */
+export async function cancelObligation(
+  userId: string,
+  kind: ObligationKind,
+  id: string,
+): Promise<boolean> {
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data, error } = await admin
     .from(TABLE[kind])
     .update({ status: 'cancelled' })
     .eq('id', id)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id');
   if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 export async function recordObligationPayment(userId: string, input: RecordPaymentInput) {
