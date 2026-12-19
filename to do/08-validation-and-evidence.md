@@ -312,3 +312,7 @@ Branch `feat/dec-2026-roadmap`, head `f31835e`. Local gates on each commit: type
 | `npm audit fix` (no `--force`) | Lockfile only: vite 8.4.4, cross-spawn 7.1.2, typescript-eslint 8.76.0. Both full and `--omit=dev` audits: 0 vulnerabilities |
 | Gates after | typecheck and lint clean; `npm test` 103 files / 1,196 tests; `npm run test:db` exit 0; build OK |
 | HP-037 | New `app/actions/budgets.test.ts` (8 cases) and `goals.test.ts` (16 cases). They cover the form allow-list, flag-off, frozen ledger, field errors, the signed-in user id passed through, service refusals shown as written, and unexpected errors hidden and logged by message only |
+
+### Merge to main (20 Dec)
+
+PR #6 merged as `e0daef8` after both PR CI runs passed. On `main`, CI run 50541562960 passed typecheck, lint, test and build. The staging deploy job failed at its first step, "Check release inputs", because the deploy secrets are not set (OA-002). The previous `main` run (`31c08a0`) failed the same way. Production was not touched.
