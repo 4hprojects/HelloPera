@@ -70,6 +70,17 @@ export const FORMS = {
       },
     ),
   },
+  reconciliation: {
+    reconcileAccount: formSchema([
+      'requestId',
+      'accountId',
+      'statementDate',
+      'statementBalance',
+      'adjust',
+      'note',
+    ]),
+    voidReconciliation: formSchema(['id', 'accountId', 'reason']),
+  },
   finance: {
     createAccount: formSchema([
       'requestId',

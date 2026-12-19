@@ -47,8 +47,8 @@ Baseline: `main` at `31c08a0` after merging PRs #3, #4 and #5. Work continues on
 | HP-042 | P2 | verified | 22 indexes; staging 30 → 8 accepted (`6f1f11a`). Query plans pending data (HP-012). |
 | HP-043 | P1 | in progress | Deployment baseline: staging deploy broken (OA-002); production 45/57 migrations (OA-010) |
 | HP-044 | P2 | in progress | Docs, migrations and counts reconciliation |
-| HP-045 | P1 | not started | Financial acceptance matrix |
-| HP-046 | P1 | not started | Reconciliation |
+| HP-045 | P1 | verified | Matrix group in the DB suite. Refund-link guard (`f2de2dd`). Hosted refund race on staging: 3/6 accepted, 90.00 of 100.00. Installments, recurring, export and deletion rows are covered by existing DB groups. |
+| HP-046 | P1 | under validation | Table, RPCs, page `/accounts/[id]/reconcile`, export and audit. DB suite plus 11 action tests; hosted RPC smoke test on staging (rolled back). The browser journey needs OA-002. |
 | HP-047–053 | P2 | not started | Product scope (file 14) |
 | HP-054–057 | P2/P3 | not started | Growth, ops and privacy (file 15) |
 | HP-058–059 | P3 | deferred | Future scope; design notes only |

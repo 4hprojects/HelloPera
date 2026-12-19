@@ -727,6 +727,25 @@ These tables have RLS enabled and **no policy on purpose**. With no policy, Post
 
 `scripts/test-database.mjs` pins this list. A new public table with RLS and no policy fails the suite until it is added here, so every deny-by-default table is a recorded decision. Production also reports `hellopera.schema_migrations` (a runner ledger outside the exposed schema), which is server-only too.
 
+## Statement reconciliation (HP-046, 19 December 2026)
+
+`account_reconciliations` holds one row per comparison of an account with a statement. Writes go only through two SECURITY DEFINER RPCs called with the service role. Owners can read their own rows (RLS `select own`). The table carries the deletion guard and the ledger-freeze trigger, and it is part of the export.
+
+| Column | Meaning |
+| --- | --- |
+| `statement_date`, `statement_balance` | What the bank, e-wallet or card statement says. For a liability, the amount owed. |
+| `ledger_balance` | `derive_account_balance_as_of(account, statement_date)`: confirmed entries dated on or before the statement date |
+| `difference` | `statement_balance - ledger_balance` |
+| `status` | `matched` (difference 0), `unreconciled` (recorded, nothing changed) or `adjusted` (one adjustment entry posted) |
+| `adjustment_transaction_id` | The single `adjustment` transaction (direction increase/decrease, never income or expense) |
+| `request_id` | Unique per user. A replay returns the first result; a different payload under the same id is refused. |
+| `voided_at`, `void_reason` | An undo. `void_reconciliation` voids the adjustment through `void_transaction`. |
+
+- `reconcile_account(user, request_id, account, statement_date, statement_balance, adjust, note)` checks ownership, archive state and currency through `assert_account_access`, and locks the account row. An adjustment requires a reason. The function audits `account_reconciled`.
+- `void_reconciliation(user, id, reason)` requires a reason and audits `account_reconciliation_voided`.
+- An opening balance is dated the day the account was created, so a statement from an earlier date compares against the entries that existed then.
+- The DB suite checks that `derive_account_balance_as_of(…, '9999-12-31')` equals `derive_account_balance`, so the two copies of the balance matrix cannot drift.
+
 ## Creation Order
 
 ```text

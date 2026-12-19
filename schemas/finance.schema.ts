@@ -307,3 +307,34 @@ export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type TransactionFilter = z.infer<typeof transactionFilterSchema>;
+
+/** HP-046: compare an account with a statement. */
+export const reconcileAccountSchema = z
+  .object({
+    requestId: z.string().uuid('Reload this page before saving.'),
+    accountId: z.string().uuid(),
+    statementDate: isoDate,
+    statementBalance: signedAmount,
+    adjust: z.boolean(),
+    note: z
+      .string()
+      .trim()
+      .max(500, 'Keep the reason under 500 characters.')
+      .optional()
+      .or(z.literal('')),
+  })
+  .superRefine((data, ctx) => {
+    if (data.adjust && !data.note) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['note'],
+        message: 'Say why the statement and HelloPera differ before adjusting.',
+      });
+    }
+  });
+
+export const voidReconciliationSchema = z.object({
+  id: z.string().uuid(),
+  accountId: z.string().uuid(),
+  reason: z.string().trim().min(1, 'Give a reason for undoing it.').max(500),
+});

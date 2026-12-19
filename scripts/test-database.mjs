@@ -1803,6 +1803,149 @@ try {
     );
   }
   {
+    // HP-046: statement reconciliation.
+    const u = randomUUID();
+    const other = randomUUID();
+    await db.query(
+      "insert into auth.users(id,email) values($1,'recon@example.test'),($2,'recon-b@example.test')",
+      [u, other],
+    );
+    const wallet = await scalar(
+      "select public.create_account($1,'Recon wallet','gcash','asset','PHP',1000)",
+      [u],
+    );
+    const card = await scalar(
+      "select public.create_account($1,'Recon card','credit_card','liability','PHP',0)",
+      [u],
+    );
+    const spend = (account, amount, offsetDays) =>
+      scalar(
+        `select public.create_transaction($1,'expense',$2,'PHP',current_date - $3::int,$4)`,
+        [u, amount, offsetDays, account],
+      );
+    const reconcile = (requestId, account, balance, adjust = false, note = null, offset = 0) =>
+      db
+        .query(
+          'select public.reconcile_account($1,$2,$3,current_date - $4::int,$5,$6,$7) as r',
+          [u, requestId, account, offset, balance, adjust, note],
+        )
+        .then((res) => res.rows[0].r);
+    const bal = async (id) =>
+      String(await scalar('select current_balance::text from public.accounts where id=$1', [id]));
+    const fails = (promise, code) =>
+      assert.rejects(promise, (e) => e.message.includes(code), code);
+
+    await spend(wallet, '100.00', 0);
+    const matched = await reconcile(randomUUID(), wallet, '900.00');
+    assert.equal(matched.status, 'matched');
+    assert.equal(matched.difference, '0.00');
+
+    // A later entry does not count toward an earlier statement date. The
+    // opening balance is dated the day the account was created, so a statement
+    // from the day before sees none of today's entries.
+    await spend(wallet, '50.00', 0);
+    const earlier = await reconcile(randomUUID(), wallet, '0.00', false, null, 1);
+    assert.equal(earlier.ledger_balance, '0.00', 'as-of excludes entries after the statement');
+    assert.equal(earlier.status, 'matched');
+
+    // A difference is recorded, not applied, unless the user asks with a reason.
+    const key = randomUUID();
+    const open = await reconcile(key, wallet, '830.00');
+    assert.deepEqual([open.status, open.difference, open.ledger_balance], ['unreconciled', '-20.00', '850.00']);
+    assert.equal(await bal(wallet), '850.00', 'an unreconciled difference moves nothing');
+    const replay = await reconcile(key, wallet, '830.00');
+    assert.equal(replay.replayed, true);
+    await fails(reconcile(key, wallet, '831.00'), 'REQUEST_ALREADY_USED');
+    await fails(reconcile(randomUUID(), wallet, '830.00', true, '  '), 'RECONCILIATION_REASON_REQUIRED');
+
+    const adjustKey = randomUUID();
+    const adjusted = await reconcile(adjustKey, wallet, '830.00', true, 'Unrecorded GCash fee');
+    assert.equal(adjusted.status, 'adjusted');
+    assert.equal(await bal(wallet), '830.00');
+    assert.deepEqual(
+      (
+        await db.query(
+          'select type, direction, amount::text as amount from public.transactions where id=$1',
+          [adjusted.adjustment_transaction_id],
+        )
+      ).rows[0],
+      { type: 'adjustment', direction: 'decrease', amount: '20.00' },
+      'one explicit adjustment, never income',
+    );
+    const again = await reconcile(adjustKey, wallet, '830.00', true, 'Unrecorded GCash fee');
+    assert.equal(again.adjustment_transaction_id, adjusted.adjustment_transaction_id, 'replay posts no second adjustment');
+
+    // A liability statement that shows more owed raises the liability.
+    await spend(card, '500.00', 0);
+    const cardRecon = await reconcile(randomUUID(), card, '520.00', true, 'Late fee on statement');
+    assert.equal(cardRecon.difference, '20.00');
+    assert.equal(await bal(card), '520.00');
+
+    // Undo voids the adjustment through the audited void path.
+    await db.query("select public.void_reconciliation($1,$2,'Fee was reversed')", [u, adjusted.id]);
+    assert.equal(await bal(wallet), '850.00');
+    assert.equal(
+      await scalar('select status from public.transactions where id=$1', [adjusted.adjustment_transaction_id]),
+      'voided',
+    );
+    await fails(db.query("select public.void_reconciliation($1,$2,'again')", [u, adjusted.id]), 'RECONCILIATION_ALREADY_VOIDED');
+    await fails(db.query("select public.void_reconciliation($1,$2,'x')", [other, cardRecon.id]), 'RECONCILIATION_NOT_FOUND');
+
+    // Another user's or an archived account is refused.
+    await fails(
+      db.query('select public.reconcile_account($1,$2,$3,current_date,0)', [other, randomUUID(), wallet]),
+      'ACCOUNT_NOT_FOUND',
+    );
+    await db.query('update public.accounts set is_archived=true where id=$1', [card]);
+    await fails(reconcile(randomUUID(), card, '0.00'), 'ACCOUNT_ARCHIVED');
+
+    // The as-of balance and the cached balance come from the same matrix.
+    for (const id of [wallet, card]) {
+      assert.equal(
+        String(await scalar("select public.derive_account_balance_as_of($1,'9999-12-31')::text", [id])),
+        String(await scalar('select public.derive_account_balance($1)::text', [id])),
+      );
+    }
+    assert.equal(
+      await scalar(
+        'select count(*)::int from public.check_balance_integrity($1) where cached is distinct from derived',
+        [u],
+      ),
+      0,
+    );
+    assert.equal(
+      await scalar(
+        "select count(*)::int from public.audit_logs where target_user_id=$1 and event_type in ('account_reconciled','account_reconciliation_voided')",
+        [u],
+      ),
+      6, // five reconciliations (replays insert nothing) and one void
+      'every reconciliation and void is audited',
+    );
+
+    // The owner reads and exports their reconciliations; nobody else sees them.
+    await db.exec('set role authenticated');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [u]);
+      const mine = (await db.query('select public.export_financial_snapshot() as e')).rows[0].e;
+      assert.equal(mine.account_reconciliations.length, 5);
+      assert.equal(typeof mine.account_reconciliations[0].statement_balance, 'string');
+      assert.ok('refund_of_transaction_id' in mine.transactions[0], 'export keeps refund links');
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+      assert.equal(await scalar('select count(*)::int from public.account_reconciliations'), 0);
+      await assert.rejects(
+        db.query(
+          "insert into public.account_reconciliations(user_id,account_id,request_id,statement_date,statement_balance,ledger_balance,difference,status) values($1,$2,$3,current_date,0,0,0,'matched')",
+          [other, wallet, randomUUID()],
+        ),
+        /permission denied/,
+      );
+    } finally {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+    }
+    console.log('PASS: reconciliation records, adjusts with a reason, replays, undoes, and stays private (HP-046)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (
