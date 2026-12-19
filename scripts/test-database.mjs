@@ -1613,15 +1613,46 @@ try {
       )
     ).rows.map((r) => r.g);
     assert.deepEqual(writable, [], 'browser roles must not hold write privileges');
+    // HP-039: nothing in public is callable without signing in, and no
+    // SECURITY DEFINER function is callable by a browser role at all.
     const anonExec = (
       await db.query(
         `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
          where n.nspname='public' and has_function_privilege('anon',p.oid,'execute')
-           and p.prokind='f' and p.proname not in ('handle_new_user','set_updated_at')`,
+           and p.prokind in ('f','p')`,
       )
     ).rows.map((r) => r.proname);
-    console.log('INFO anon-executable public functions:', anonExec.join(',') || 'none');
+    assert.deepEqual(anonExec, [], 'anon must not execute any public function');
+    const definerExec = (
+      await db.query(
+        `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.prosecdef
+           and has_function_privilege('authenticated',p.oid,'execute')`,
+      )
+    ).rows.map((r) => r.proname);
+    assert.deepEqual(definerExec, [], 'authenticated must not execute SECURITY DEFINER functions');
+    const unpinned = (
+      await db.query(
+        `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.prosecdef
+           and not coalesce(p.proconfig, '{}') @> array['search_path=""']`,
+      )
+    ).rows.map((r) => r.proname);
+    assert.deepEqual(unpinned, [], 'SECURITY DEFINER functions must pin search_path');
+    // Revoking EXECUTE must not break sign-up: the trigger still fires.
+    const signup = randomUUID();
+    await db.query(
+      `insert into auth.users(id,email,raw_user_meta_data)
+       values($1,'signup@example.test','{"given_name":"Ana","family_name":"Cruz"}')`,
+      [signup],
+    );
+    assert.equal(
+      await scalar('select first_name from public.profiles where id=$1', [signup]),
+      'Ana',
+      'handle_new_user still creates the profile',
+    );
     console.log('PASS: browser roles hold no write privileges on public tables or views');
+    console.log('PASS: no public function is anon-callable; definer functions are service-only (HP-039)');
   }
 } finally {
   await db.close();
