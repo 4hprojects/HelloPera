@@ -22,7 +22,7 @@ export function PrivacyToggle() {
           ? 'Show amounts on this device'
           : 'Hide amounts on this screen. This does not encrypt your data.'
       }
-      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-text-muted hover:text-text"
+      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-muted hover:text-text"
     >
       {hidden ? <EyeOffIcon size={19} /> : <EyeIcon size={19} />}
       <span className="sr-only">{hidden ? 'Show amounts' : 'Hide amounts'}</span>

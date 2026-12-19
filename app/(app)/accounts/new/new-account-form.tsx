@@ -9,7 +9,12 @@ import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/field';
 import { BankFields, type BankValues } from '@/components/finance/bank-fields';
 import { suggestAccountName } from '@/lib/finance/banks';
-import { ACCOUNT_TYPES, DEFAULT_NATURE, type AccountType } from '@/lib/finance/types';
+import {
+  ACCOUNT_TYPES,
+  DEFAULT_NATURE,
+  type AccountNature,
+  type AccountType,
+} from '@/lib/finance/types';
 import {
   ACCOUNT_TEMPLATES,
   findTemplate,
@@ -55,18 +60,21 @@ export function NewAccountForm({
   };
   // HP-052: a template only fills the fields below; every one stays editable.
   const [templateId, setTemplateId] = useState<string>('custom');
+  // Chosen only for `other`; the wording below follows it.
+  const [otherNature, setOtherNature] = useState<AccountNature>('asset');
   const template = findTemplate(templateId);
   const pick = (t: AccountTemplate | null) => {
     setTemplateId(t?.id ?? 'custom');
     if (!t) return;
     setType(t.type);
+    setOtherNature(t.nature ?? 'asset');
     setName(t.name);
     setNameTouched(false);
   };
 
   // `other` has no sensible default, so the user must choose (§9).
   const nature = type === 'other' ? null : DEFAULT_NATURE[type];
-  const isLiability = nature === 'liability';
+  const isLiability = (nature ?? otherNature) === 'liability';
   const isLoan = type === 'loan';
   const isBank = type === 'bank';
 
@@ -137,10 +145,10 @@ export function NewAccountForm({
         <input type="hidden" name="nature" value={nature} />
       ) : (
         <SelectField
-          key={`nature-${templateId}`}
           id="nature"
           label="Money you own, or money you owe?"
-          defaultValue={template?.nature ?? 'asset'}
+          value={otherNature}
+          onChange={(e) => setOtherNature(e.target.value as AccountNature)}
           wrapClassName="mb-4"
         >
           <option value="asset">Money I own (asset)</option>
