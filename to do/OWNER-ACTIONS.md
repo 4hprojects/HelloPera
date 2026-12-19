@@ -60,7 +60,16 @@ Follow `docs/COSTS.md` §4:
 
 ## OA-007 — Privacy controller details
 
-Needed for HP-057: the legal name of the personal information controller, a contact address for privacy requests, whether a DPO is designated, and whether NPC registration applies. I will draft the policy wording from the actual processors (Supabase, Cloudflare, Resend, Anthropic if enabled). I will not invent legal status.
+Needed for HP-057. The policy (`app/(public)/privacy/page.tsx`, updated 20 December 2026) now matches actual practice: it lists the processors (Supabase in Seoul, the hosting provider, Cloudflare, Resend, Google sign-in, and Anthropic only once enabled), states the cross-border storage, lists the cookies, and sets out Data Privacy Act rights with the NPC complaint route. It does **not** state any of the following, which only you can decide or confirm:
+
+1. The legal name and address of the personal information controller, to name on the page.
+2. A privacy contact: a dedicated email, or confirmation that `/contact` is the channel.
+3. Whether a Data Protection Officer is designated, and their contact.
+4. Whether NPC registration applies at your scale. Check with the NPC or counsel.
+5. Whether the hosting provider should be named (HelloDeploy), and whether a data processing agreement is in place with each processor.
+6. Retention periods to publish once `retention_enabled` is switched on.
+
+Send me 1–3 and 5 and I will add them to the page. I will not invent legal status.
 
 ## OA-010 — Production migrations
 
