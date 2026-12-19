@@ -704,6 +704,29 @@ Operational tables: no browser access; admin reads through server actions.
 
 ---
 
+## Server-only tables (HP-041, 19 December 2026)
+
+These tables have RLS enabled and **no policy on purpose**. With no policy, PostgreSQL returns no rows to `anon` and `authenticated` and refuses their writes. Only the service-role client (`createAdminClient`, which bypasses RLS) and SECURITY DEFINER functions reach them. The Supabase advisor reports each one as `rls_enabled_no_policy` (INFO). That finding is expected. **Do not add a permissive policy to silence it.**
+
+| Table | Purpose | Reached by | Browser access |
+| --- | --- | --- | --- |
+| `admin_support_notes` | Staff notes on a user | `services/admin.service.ts` | none |
+| `ai_usage_logs` | Per-request AI token/cost log | `ai-assistant.service`, `admin.service` | none |
+| `billing_customers` | Provider customer ids | `billing-webhook.service` | none |
+| `deletion_challenges` | One-time Google re-auth tokens for account deletion (hashed) | `app/actions/account.ts`, `app/auth/callback/route.ts` | none |
+| `entitlement_overrides` | Staff-granted plan overrides | `plan.service`, `admin.service` | none |
+| `feature_flags` | Kill switches and provider gates | `plan.service`, `system-health.service`, `/api/health/ready`, admin services | none |
+| `financial_write_requests` | Idempotency keys for ledger writes | SECURITY DEFINER RPCs only | none |
+| `job_runs` | Scheduler run log | `begin_job`/`finish_job`, `admin.service` | none |
+| `payment_requests` | Billing provider requests (no provider enabled) | SECURITY DEFINER / future billing adapter | none |
+| `push_subscriptions` | Web push endpoints and keys | `push.service`, `push-delivery.service` | none |
+| `rate_limits` | Rate-limit counters | `check_rate_limit` RPC | none |
+| `schema_migrations` | Migration runner ledger | `scripts/db.mjs` (direct DB connection) | none |
+| `subscription_events` | Billing webhook event log | `billing-webhook.service`, `admin-monetization.service` | none |
+| `usage_adjustments` | Staff usage corrections | SECURITY DEFINER RPCs | none |
+
+`scripts/test-database.mjs` pins this list. A new public table with RLS and no policy fails the suite until it is added here, so every deny-by-default table is a recorded decision. Production also reports `hellopera.schema_migrations` (a runner ledger outside the exposed schema), which is server-only too.
+
 ## Creation Order
 
 ```text

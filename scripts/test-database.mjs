@@ -1653,6 +1653,48 @@ try {
     );
     console.log('PASS: browser roles hold no write privileges on public tables or views');
     console.log('PASS: no public function is anon-callable; definer functions are service-only (HP-039)');
+    // HP-041: deny-by-default tables are a documented list, not an accident.
+    const SERVER_ONLY = [
+      'admin_support_notes', 'ai_usage_logs', 'billing_customers', 'deletion_challenges',
+      'entitlement_overrides', 'feature_flags', 'financial_write_requests', 'job_runs',
+      'payment_requests', 'push_subscriptions', 'rate_limits', 'schema_migrations',
+      'subscription_events', 'usage_adjustments',
+    ];
+    const noPolicy = (
+      await db.query(
+        `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+         where n.nspname='public' and c.relkind='r' and c.relrowsecurity
+           and not exists (select 1 from pg_policy p where p.polrelid=c.oid)
+         order by c.relname`,
+      )
+    ).rows.map((r) => r.relname);
+    // schema_migrations is created by scripts/db.mjs, so it exists only on a
+    // hosted database, not in this harness.
+    assert.deepEqual(
+      noPolicy,
+      SERVER_ONLY.filter((t) => t !== 'schema_migrations' || noPolicy.includes(t)).sort(),
+      'server-only tables changed: document the table in DATA-MODEL.md (HP-041)',
+    );
+    const noRls = (
+      await db.query(
+        `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+         where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`,
+      )
+    ).rows.map((r) => r.relname);
+    assert.deepEqual(noRls, [], 'every public table has RLS enabled');
+    await db.exec('set role authenticated');
+    try {
+      for (const table of noPolicy) {
+        const seen = await scalar(`select count(*)::int from public.${table}`).catch((error) => {
+          if (/permission denied/.test(error.message)) return 0;
+          throw error;
+        });
+        assert.equal(seen, 0, `${table} is visible to a signed-in user`);
+      }
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log('PASS: server-only tables match the documented list and stay hidden (HP-041)');
   }
 } finally {
   await db.close();
