@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { isoDate, positiveAmount } from '@/schemas/primitives';
 import { isFlagEnabled } from '@/services/plan.service';
 import { assertWritesEnabled, WritesDisabledError } from '@/lib/ops/kill-switches';
+import { enforceRateLimit, RateLimitError } from '@/services/rate-limit.service';
 
 export async function runExtractionAction(
   _prev: ActionState,
@@ -71,10 +72,16 @@ export async function discardExtractionAction(formData: FormData): Promise<void>
   if (!extractionId) return;
 
   const admin = createAdminClient();
-  await admin.rpc('discard_extraction', {
+  const { error } = await admin.rpc('discard_extraction', {
     p_user_id: user.id,
     p_extraction_id: extractionId,
   });
+  // This action returns void, so the failure goes to the error boundary. A
+  // silent return would show the drafts as discarded until the next reload.
+  if (error) {
+    log.error('discard extraction failed', { code: error.code });
+    throw new Error('We could not discard these drafts. Please try again.');
+  }
 
   revalidatePath(`/documents/${documentId}/review`);
   revalidatePath('/documents');
@@ -150,6 +157,14 @@ export async function confirmDraftsAction(
     if (formData.get(`d${i}.selected`) === 'on') selected.push(i);
   }
   if (selected.length === 0) return { error: 'Tick at least one record to save.' };
+
+  // One save can create up to 30 records, so it is limited like an upload.
+  try {
+    await enforceRateLimit('draft_save', `user:${user.id}`);
+  } catch (error) {
+    if (error instanceof RateLimitError) return { error: error.userMessage };
+    throw error;
+  }
 
   const admin = createAdminClient();
   const { data: extraction } = await admin
