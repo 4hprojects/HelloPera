@@ -29,6 +29,14 @@ import { ProviderError } from '@/lib/ocr/provider';
  */
 const MODEL = process.env.OCR_MODEL || 'claude-opus-5';
 
+/**
+ * HP-056: a document read must not hold a worker for the SDK's 10-minute
+ * default. 90 s covers a multi-page PDF at max_tokens; the SDK's own retries
+ * (2, with backoff) still apply to 429/5xx, each within this bound.
+ */
+export const OCR_TIMEOUT_MS = 90_000;
+export const OCR_MAX_RETRIES = 2;
+
 const SYSTEM_PROMPT = `You read financial documents and return structured data.
 
 You are reading receipts, bills, invoices, bank records and e-wallet screenshots,
@@ -154,7 +162,8 @@ export class ClaudeExtractionProvider implements ExtractionProvider {
   constructor(apiKey?: string) {
     // Zero-arg resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or a stored
     // credential profile — so deployment does not have to hardcode a key.
-    this.client = apiKey ? new Anthropic({ apiKey }) : new Anthropic();
+    const options = { timeout: OCR_TIMEOUT_MS, maxRetries: OCR_MAX_RETRIES };
+    this.client = apiKey ? new Anthropic({ apiKey, ...options }) : new Anthropic(options);
   }
 
   async extract(input: ProviderInput): Promise<ProviderResult> {
@@ -220,6 +229,12 @@ export class ClaudeExtractionProvider implements ExtractionProvider {
     // A refusal is a normal 200 response, not an exception.
     if (response.stop_reason === 'refusal') {
       throw new ProviderError('We could not read this document.', 'REFUSED');
+    }
+
+    // HP-056: output cut off at max_tokens may still parse as a partial tool
+    // call. A half-read document must never become a draft that looks complete.
+    if (response.stop_reason === 'max_tokens') {
+      throw new ProviderError('This document was too long to read in full.', 'TRUNCATED');
     }
 
     const call = response.content.find(

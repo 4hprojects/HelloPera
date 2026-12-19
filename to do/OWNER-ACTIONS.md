@@ -10,7 +10,7 @@ Smallest useful handoff, in order: **OA-002 → OA-010 → OA-004 → OA-001**. 
 | OA-002 | HP-016–019, HP-009–012 | Repair the staging deploy and give hosted test access | needed: **staging deploy has failed on every main push since 2026-09-23** |
 | OA-003 | HP-018, HP-019 | Isolated restore target and monitoring access | needs verification |
 | OA-004 | HP-015, HP-027, HP-043 | Lock the origin to Cloudflare, then set the trusted IP header. Confirm CAPTCHA in Supabase. | needed |
-| OA-005 | HP-020, documents/AI | Provider credentials and capped cost, only when activation is wanted | not needed now: providers stay disabled |
+| OA-005 | HP-020, HP-056, documents/AI | Provider credentials, an Anthropic console spend limit and the two platform ceilings, only when activation is wanted | not needed now: providers stay disabled |
 | OA-006 | HP-054 | Search Console verification and sitemap submission | needed when the public site is final |
 | OA-007 | HP-057 | Controller identity, contact and privacy obligations | needed |
 | OA-008 | HP-060 | Recruit consenting beta participants | external: when beta starts |
@@ -50,10 +50,18 @@ Smallest useful handoff, in order: **OA-002 → OA-010 → OA-004 → OA-001**. 
 4. Supabase → Authentication → Attack Protection: confirm CAPTCHA is enabled with Turnstile, and that the secret matches the site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a build-time variable).
 - **Verify:** run step 2 again, then sign in on production once.
 
+## OA-005 — Turning on OCR or the assistant (when wanted)
+
+Follow `docs/COSTS.md` §4:
+1. Create a project-scoped Anthropic API key and set a monthly spend limit for it in the Anthropic console.
+2. Decide the approved monthly provider budget. Then set `OCR_PLATFORM_MONTHLY_LIMIT` and `AI_PLATFORM_MONTHLY_LIMIT` (runtime variables in HelloDeploy) so that the worst case stays under that budget. The defaults (1,000 and 2,000) are placeholders.
+3. Enable `ocr_enabled` / `ai_enabled` on **staging** first, try one document and one question, and check `/admin/usage`.
+4. Promote through the manual release (OA-009).
+
 ## OA-007 — Privacy controller details
 
 Needed for HP-057: the legal name of the personal information controller, a contact address for privacy requests, whether a DPO is designated, and whether NPC registration applies. I will draft the policy wording from the actual processors (Supabase, Cloudflare, Resend, Anthropic if enabled). I will not invent legal status.
 
 ## OA-010 — Production migrations
 
-Production has applied 45 of 57 migrations (latest `20261103000300_category_ownership`). The 12 pending ones are the November P1/P2 schema changes plus the December HP-039/HP-042 files. The code merged to main expects them: for example, document deletion, the storage quota and edit guards. **Deploying main to production before migrating will break those paths.** Apply them through the release workflow (`scripts/release.mjs` runs migrations against the target). Do not run `npm run db:migrate` locally with production credentials. Every pending file has run on staging without error. Verify with `npm run db:status` against production, which should show 0 pending.
+Production has applied 45 migrations (latest `20261103000300_category_ownership`). The repository now has 62. The 17 pending files are the November P1/P2 schema changes and the December files (HP-039, HP-042, HP-045 refund guard, HP-046 reconciliation, HP-048 budgets, HP-049 goals, HP-056 platform usage). The code merged to main expects them: for example, document deletion, the storage quota and edit guards. **Deploying main to production before migrating will break those paths.** Apply them through the release workflow (`scripts/release.mjs` runs migrations against the target). Do not run `npm run db:migrate` locally with production credentials. Every pending file has run on staging without error. Verify with `npm run db:status` against production, which should show 0 pending.

@@ -7,7 +7,7 @@ import { log } from '@/lib/log';
 import type { ActionState } from '@/app/actions/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { OcrError, runExtraction } from '@/services/ocr.service';
-import { UsageLimitError } from '@/services/usage.service';
+import { PlatformCeilingError, UsageLimitError } from '@/services/usage.service';
 import { createTransaction, TransactionError } from '@/services/transaction.service';
 import {
   createBill,
@@ -54,6 +54,7 @@ export async function runExtractionAction(
           `You can still add this transaction manually.`,
       };
     }
+    if (error instanceof PlatformCeilingError) return { error: error.message };
     if (error instanceof RateLimitError) return { error: error.userMessage };
     if (error instanceof OcrError) return { error: error.message };
     log.error('extraction action failed', { document_id: documentId });

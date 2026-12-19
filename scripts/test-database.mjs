@@ -2115,6 +2115,30 @@ try {
     console.log('PASS: savings goals earmark without moving money, never double-count, release on archive, and stay private (HP-049)');
   }
   {
+    // HP-056: the platform total counts every user's current period, service role only.
+    const a = randomUUID();
+    const b = randomUUID();
+    await db.query("insert into auth.users(id,email) values($1,'plat-a@example.test'),($2,'plat-b@example.test')", [a, b]);
+    const base = Number(await scalar("select public.platform_usage_this_month('ocr_jobs')"));
+    const today = "(now() at time zone 'utc')::date";
+    await db.query(
+      `insert into public.usage_records(user_id,feature_key,period_start,period_end,quantity) values
+        ($1,'ocr_jobs',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,3),
+        ($2,'ocr_jobs',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,4),
+        ($2,'ocr_jobs',(date_trunc('month',${today}) - interval '1 month')::date,(date_trunc('month',${today}) - interval '1 day')::date,50),
+        ($1,'ai_queries',date_trunc('month',${today})::date,(date_trunc('month',${today}) + interval '1 month - 1 day')::date,9)`,
+      [a, b],
+    );
+    assert.equal(Number(await scalar("select public.platform_usage_this_month('ocr_jobs')")), base + 7, 'last month does not count');
+    await db.exec('set role authenticated');
+    try {
+      await assert.rejects(db.query("select public.platform_usage_this_month('ocr_jobs')"), /permission denied/);
+    } finally {
+      await db.exec('reset role');
+    }
+    console.log('PASS: platform usage totals the current month for the cost ceiling, service role only (HP-056)');
+  }
+  {
     // Browser roles may only read: no write privilege on any public table or
     // view, and no execute on service-only functions.
     const writable = (

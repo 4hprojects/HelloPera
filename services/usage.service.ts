@@ -1,3 +1,8 @@
+import {
+  isCeilingFeature,
+  platformCeiling,
+  type CeilingFeature,
+} from '@/lib/monetization/platform';
 import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
@@ -46,6 +51,60 @@ export class UsageLimitError extends Error {
   }
 }
 
+/** HP-056: the platform's monthly ceiling for a paid provider is reached. */
+export class PlatformCeilingError extends Error {
+  readonly feature: CeilingFeature;
+  constructor(feature: CeilingFeature) {
+    super(
+      feature === 'ocr_jobs'
+        ? 'Document reading has reached its limit for this month across HelloPera. Your upload is saved, and you can add the details by hand.'
+        : 'The assistant has reached its limit for this month across HelloPera. Your figures and reports still work as usual.',
+    );
+    this.name = 'PlatformCeilingError';
+    this.feature = feature;
+  }
+}
+
+/** HP-056 — what the admin Usage page shows: each paid feature's total and ceiling. */
+export async function platformCeilingStatus(): Promise<
+  Array<{ feature: CeilingFeature; used: number | null; ceiling: number }>
+> {
+  const admin = createAdminClient();
+  return Promise.all(
+    (['ocr_jobs', 'ai_queries'] as const).map(async (feature) => {
+      const { data, error } = await admin.rpc('platform_usage_this_month', {
+        p_feature: feature,
+      });
+      return {
+        feature,
+        used: error ? null : Number(data ?? 0),
+        ceiling: platformCeiling(feature),
+      };
+    }),
+  );
+}
+
+/**
+ * HP-056 — the platform ceiling, checked after the user's own limit. Fails
+ * CLOSED: an unreadable total must not mean an unbounded bill.
+ */
+export async function assertPlatformCeiling(feature: FeatureKey): Promise<void> {
+  if (!isCeilingFeature(feature)) return;
+  const ceiling = platformCeiling(feature);
+  const { data, error } = await createAdminClient().rpc('platform_usage_this_month', {
+    p_feature: feature,
+  });
+  if (error) {
+    log.error('usage: platform total unreadable', { feature, m: error.code });
+    throw new PlatformCeilingError(feature);
+  }
+  const used = Number(data ?? 0);
+  if (used >= ceiling) {
+    log.error('usage: platform ceiling reached', { feature, used, ceiling });
+    throw new PlatformCeilingError(feature);
+  }
+}
+
 type Row = Record<string, unknown>;
 
 /** Current-period usage for one feature. RLS scopes the read. */
@@ -91,6 +150,7 @@ export async function assertWithinLimit(
   if (state.blocked) {
     throw new UsageLimitError(state, resetsOn(currentPeriod(timezone)));
   }
+  await assertPlatformCeiling(feature);
   return state;
 }
 

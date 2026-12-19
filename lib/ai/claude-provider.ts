@@ -53,7 +53,9 @@ export class ClaudeAIProvider implements AIProvider {
     // is verifiable with no key and no network.
     this.client =
       client ??
-      (apiKey ? new Anthropic({ apiKey }) : new Anthropic({ timeout: AI_TIMEOUT_MS }));
+      (apiKey
+        ? new Anthropic({ apiKey, timeout: AI_TIMEOUT_MS })
+        : new Anthropic({ timeout: AI_TIMEOUT_MS }));
   }
 
   async generateStructured(request: StructuredRequest): Promise<StructuredResponse> {
